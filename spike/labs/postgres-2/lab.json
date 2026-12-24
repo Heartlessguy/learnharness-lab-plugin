@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "title": "Страница клиента внезапно стала медленной",
+  "topic": "Производительность запросов PostgreSQL",
+  "goal": "Найти, почему запрос страницы клиента стал выполняться долго, и вернуть ему прежнюю скорость, не меняя код приложения.",
+  "symptom": "Страница с заказами клиента раньше открывалась мгновенно, а теперь грузится заметно дольше: запрос к базе выполняется гораздо медленнее, чем раньше.",
+  "language": "ru",
+  "requirements": { "memoryMiB": 1280, "internet": false },
+  "ports": [{ "name": "ui", "service": "app", "containerPort": 8080 }],
+  "connect": [
+    { "title": "Страница магазина", "url": "http://127.0.0.1:{{port.ui}}" },
+    { "title": "psql в базе shop", "command": "docker compose -p {{project}} exec db psql -U app -d shop" },
+    { "title": "Лог генератора нагрузки", "command": "docker compose -p {{project}} logs -f loadgen" }
+  ],
+  "ready": [
+    { "id": "db-loaded", "title": "База загружена", "service": "db", "argv": ["psql", "-h", "127.0.0.1", "-U", "app", "-d", "shop", "-tAc", "select count(*) from orders"], "exitCode": 0, "stdoutMatches": "^1000000", "timeoutSec": 10, "retries": 150 },
+    { "id": "app-up", "title": "Приложение отвечает", "service": "app", "argv": ["python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/customer?id=42',timeout=8).read()"], "exitCode": 0, "timeoutSec": 10, "retries": 40 }
+  ],
+  "checks": [
+    { "id": "page-ok", "title": "Страница клиента открывается", "service": "app", "argv": ["python", "-c", "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8080/customer?id=42',timeout=8).read().decode())"], "exitCode": 0, "stdoutMatches": "Заказы клиента", "timeoutSec": 10, "retries": 5 },
+    { "id": "query-fast", "title": "Запрос страницы клиента читает мало данных", "service": "app", "argv": ["python", "-c", "import os,json,psycopg\nc=psycopg.connect(os.environ['DATABASE_URL'],autocommit=True)\nr=c.execute(\"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT id, created_at, status, total FROM orders WHERE customer_id = 4242 ORDER BY created_at DESC LIMIT 20\").fetchone()[0]\nr=json.loads(r) if isinstance(r,str) else r\np=r[0]['Plan']\nb=p.get('Shared Hit Blocks',0)+p.get('Shared Read Blocks',0)\nprint('blocks',b)\nraise SystemExit(0 if b<1000 else 1)"], "exitCode": 0, "timeoutSec": 20, "retries": 3 }
+  ],
+  "observations": [
+    { "id": "top-queries", "title": "Самые затратные запросы (pg_stat_statements)", "service": "db", "argv": ["psql", "-U", "app", "-d", "shop", "-c", "select calls, round(mean_exec_time::numeric,2) as mean_ms, shared_blks_hit+shared_blks_read as blocks, left(query,90) as query from pg_stat_statements order by total_exec_time desc limit 5"] },
+    { "id": "table-stats", "title": "Статистика чтения таблиц", "service": "db", "argv": ["psql", "-U", "app", "-d", "shop", "-c", "select relname, seq_scan, seq_tup_read, idx_scan, n_live_tup from pg_stat_user_tables order by relname"] }
+  ],
+  "actions": [
+    { "id": "reset-stats", "title": "Сбросить статистику запросов", "description": "Обнуляет pg_stat_statements и счётчики таблиц, чтобы увидеть свежую картину.", "steps": [ { "kind": "exec", "service": "db", "argv": ["psql", "-U", "app", "-d", "shop", "-c", "select pg_stat_statements_reset(); select pg_stat_reset();"] } ] },
+    { "id": "restart-app", "title": "Перезапустить приложение", "description": "Перезапускает веб-приложение.", "steps": [ { "kind": "service", "service": "app", "op": "restart" } ] }
+  ],
+  "fault": [
+    { "kind": "exec", "service": "db", "timeoutSec": 120, "argv": ["psql", "-U", "app", "-d", "shop", "-v", "ON_ERROR_STOP=1", "-c", "CREATE INDEX orders_status_customer_idx ON orders (status, customer_id)", "-c", "DROP INDEX orders_customer_id_idx", "-c", "ANALYZE orders", "-c", "select pg_stat_statements_reset()"] }
+  ],
+  "solution": [
+    { "kind": "exec", "service": "db", "timeoutSec": 120, "argv": ["psql", "-U", "app", "-d", "shop", "-v", "ON_ERROR_STOP=1", "-c", "CREATE INDEX IF NOT EXISTS orders_customer_created_idx ON orders (customer_id, created_at)", "-c", "ANALYZE orders"] }
+  ]
+}

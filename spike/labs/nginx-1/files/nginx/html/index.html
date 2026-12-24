@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Магазин бытовой техники</title>
+<style>body{font-family:sans-serif;max-width:720px;margin:2em auto}button{margin:4px}pre{background:#f4f4f4;padding:8px}</style>
+</head>
+<body>
+<h1>Магазин бытовой техники</h1>
+<h2>Каталог</h2>
+<ul id="products"></ul>
+<h2>Вход</h2>
+<p>
+<button onclick="login('ivan')">ivan (покупатель)</button>
+<button onclick="login('olga')">olga (покупатель)</button>
+<button onclick="login('petr')">petr (менеджер)</button>
+<button onclick="login('anna')">anna (администратор)</button>
+<button onclick="login('sergey')">sergey (администратор)</button>
+</p>
+<pre id="out">—</pre>
+<script>
+fetch('/api/products').then(r=>r.json()).then(list=>{
+  document.getElementById('products').innerHTML = list.map(p=>'<li>'+p.name+' — '+p.price+' ₽</li>').join('');
+}).catch(e=>{document.getElementById('products').textContent='Ошибка загрузки каталога: '+e});
+function login(u){
+  fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:u})})
+   .then(async r=>{document.getElementById('out').textContent='HTTP '+r.status+'\n'+(await r.text()).slice(0,300)})
+   .catch(e=>{document.getElementById('out').textContent='Ошибка: '+e});
+}
+</script>
+</body>
+</html>

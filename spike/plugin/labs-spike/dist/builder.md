@@ -23,7 +23,7 @@ Check = { "id", "title", "service", "argv": ["cmd", "arg"], "exitCode": 0, "stdo
 Step = { "kind": "exec", "service", "argv": [], "timeoutSec"? } | { "kind": "service", "service", "op": "start|stop|restart|pause|unpause|recreate" } | { "kind": "file", "from": "tutor/x", "to": "files/y" }.
 
 ## Proof
-Clean start, ready passes, all checks pass; fault applied, at least one check fails three times in a row; solution applied, all checks pass; every observation and action succeeds; clean start plus fault fails again.
+Clean start, ready passes, all checks pass; fault applied, at least one check fails three times in a row; the failure must hold for 30 seconds; solution applied, all checks pass, also after the whole lab is stopped and started; every observation and action succeeds; clean start plus fault fails again, also after a stop and start.
 
 ## Rules
 - compose.yaml: no `ports`, `networks`, `container_name`, `restart`, `env_file`, `extends`, `privileged`, devices, or host mounts. Mount only `./files/...`. Named volumes are fine. Every service needs `mem_limit`; the total is at most 2560m. Pin image tags that exist for both amd64 and arm64. Escape `$` as `$$`.
@@ -32,6 +32,8 @@ Clean start, ready passes, all checks pass; fault applied, at least one check fa
 - Checks test the OUTCOME the learner wants (a message sent now arrives; a request succeeds), never the specific fix, because several repairs can be valid. A check must fail because of the fault, not because of a timeout.
 - Never compare an absolute duration with a fixed threshold: machines differ. For performance topics compare with a reference measured in the same check, or make the broken case at least 20 times slower than the threshold.
 - Exactly one root cause: realistic, findable with ordinary tools, and consistent with the given symptom. Avoid the first idea that comes to mind if it is trivial.
+- The fault and the repair must survive `docker compose stop` and `start`: keep the fault in a config file, code, a volume or the data, never in a process started by hand. Services must reconnect when they start before their dependencies.
+- A failing check waits its full timeout every time: make it wait 5–10 s, not longer.
 - Do not leak the cause: nothing in lab.json titles, compose.yaml, `files/**`, comments, file names or logs may name it. The symptom says only what a user would notice.
 - Include live activity (for example a producer and a consumer) and something to watch. Prefer an existing open-source UI (Kafka: kafbat/kafka-ui:v1.5.1).
 - 1–3 observations and 1–3 actions useful to a tutor.

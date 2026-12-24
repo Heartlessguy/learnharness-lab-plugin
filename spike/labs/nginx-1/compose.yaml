@@ -1,0 +1,22 @@
+services:
+  api1:
+    build: { context: ./files/api }
+    mem_limit: 128m
+  api2:
+    build: { context: ./files/api }
+    mem_limit: 128m
+  web:
+    image: nginx:1.27-alpine
+    mem_limit: 128m
+    depends_on: [api1, api2]
+    volumes:
+      - ./files/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./files/nginx/html:/usr/share/nginx/html:ro
+  client:
+    image: python:3.12-alpine
+    mem_limit: 128m
+    depends_on: [web]
+    working_dir: /client
+    command: ["python", "-u", "/client/traffic.py"]
+    volumes:
+      - ./files/client:/client:ro

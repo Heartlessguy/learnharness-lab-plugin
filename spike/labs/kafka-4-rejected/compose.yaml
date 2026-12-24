@@ -1,0 +1,61 @@
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    mem_limit: 1280m
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms256m
+
+  ui:
+    image: kafbat/kafka-ui:v1.5.1
+    mem_limit: 640m
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      JAVA_OPTS: -Xmx320m
+    depends_on:
+      - kafka
+
+  producer:
+    build: { context: ./files/app }
+    mem_limit: 128m
+    command: ["python", "-u", "/app/producer.py"]
+    environment:
+      BOOTSTRAP: kafka:9092
+    volumes:
+      - ./files/app:/app
+    depends_on:
+      - kafka
+
+  consumer:
+    build: { context: ./files/app }
+    mem_limit: 128m
+    command: ["python", "-u", "/app/consumer.py"]
+    environment:
+      BOOTSTRAP: kafka:9092
+    volumes:
+      - ./files/app:/app
+    depends_on:
+      - kafka
+
+  tools:
+    build: { context: ./files/app }
+    mem_limit: 128m
+    command: ["sleep", "infinity"]
+    environment:
+      BOOTSTRAP: kafka:9092
+    volumes:
+      - ./files/tools:/tools
+    depends_on:
+      - kafka

@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "title": "Заказы перестали доходить до обработчика",
+  "topic": "Kafka: группы потребителей, оффсеты и партиции",
+  "goal": "Найти, почему consumer сервиса заказов перестал получать сообщения, и вернуть доставку новых заказов в consumer.",
+  "symptom": "Producer продолжает отправлять сообщения в топик orders, но consumer перестал их получать.",
+  "language": "ru",
+  "requirements": { "memoryMiB": 2560, "internet": false },
+  "ports": [{ "name": "ui", "service": "ui", "containerPort": 8080 }],
+  "connect": [
+    { "title": "Kafka UI", "url": "http://127.0.0.1:{{port.ui}}" },
+    { "title": "Shell в контейнере consumer", "command": "docker compose -p {{project}} exec consumer sh" },
+    { "title": "Shell в брокере Kafka (утилиты в /opt/kafka/bin)", "command": "docker compose -p {{project}} exec kafka sh" },
+    { "title": "Shell в контейнере tools", "command": "docker compose -p {{project}} exec tools sh" },
+    { "title": "Логи producer и consumer", "command": "docker compose -p {{project}} logs -f producer consumer" }
+  ],
+  "ready": [
+    { "id": "consumer-receives", "title": "Consumer получает новые заказы", "service": "consumer", "argv": ["python", "/app/check.py"], "exitCode": 0, "timeoutSec": 30, "retries": 20 }
+  ],
+  "checks": [
+    { "id": "new-order-delivered", "title": "Новый заказ, отправленный сейчас, доходит до consumer", "service": "consumer", "argv": ["python", "/app/check.py"], "exitCode": 0, "stdoutMatches": "DELIVERED", "timeoutSec": 30, "retries": 5 }
+  ],
+  "observations": [
+    { "id": "group-describe", "title": "Состояние группы order-processor", "service": "kafka", "argv": ["sh", "-c", "KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group order-processor"] },
+    { "id": "consumer-last", "title": "Последние заказы, полученные consumer", "service": "consumer", "argv": ["sh", "-c", "tail -n 5 /tmp/received.log 2>/dev/null; true"] }
+  ],
+  "actions": [
+    { "id": "restart-consumer", "title": "Перезапустить consumer", "description": "Перезапускает контейнер consumer — consumer заново вступает в группу.", "steps": [ { "kind": "service", "service": "consumer", "op": "restart" } ] },
+    { "id": "send-test", "title": "Отправить тестовый заказ", "description": "Отправляет один тестовый заказ в топик orders и ждёт его в consumer (результат может быть любым).", "steps": [ { "kind": "exec", "service": "consumer", "argv": ["sh", "-c", "python /app/check.py; true"], "timeoutSec": 40 } ] }
+  ],
+  "fault": [
+    { "kind": "exec", "service": "tools", "argv": ["sh", "-c", "setsid nohup python /tools/peek.py --topic orders --group order-processor > /tmp/peek.out 2>&1 < /dev/null & sleep 15"], "timeoutSec": 30 }
+  ],
+  "solution": [
+    { "kind": "exec", "service": "tools", "argv": ["sh", "-c", "pkill -f '[p]eek[.]py' || true; sleep 12; exit 0"], "timeoutSec": 30 }
+  ]
+}

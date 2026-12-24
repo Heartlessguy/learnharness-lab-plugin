@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "title": "Магазин за nginx: часть запросов падает с 502",
+  "topic": "nginx как обратный прокси: upstream-ы и HTTP-ошибки",
+  "goal": "Добиться, чтобы все запросы к сайту (каталог и вход любого пользователя) отвечали 200.",
+  "symptom": "Часть запросов к сайту отвечает 502 Bad Gateway, остальные работают.",
+  "language": "ru",
+  "requirements": { "memoryMiB": 512, "internet": false },
+  "ports": [{ "name": "ui", "service": "web", "containerPort": 8080 }],
+  "connect": [
+    { "title": "Сайт магазина", "url": "http://127.0.0.1:{{port.ui}}" },
+    { "title": "Шелл в контейнере nginx", "command": "docker compose -p {{project}} exec web sh" },
+    { "title": "Шелл в клиенте (есть check.py)", "command": "docker compose -p {{project}} exec client sh" },
+    { "title": "Логи генератора трафика", "command": "docker compose -p {{project}} logs -f client" }
+  ],
+  "ready": [
+    { "id": "site-up", "title": "Сайт отвечает", "service": "client", "argv": ["python", "/client/check.py", "products"], "exitCode": 0, "timeoutSec": 30, "retries": 40 }
+  ],
+  "checks": [
+    { "id": "catalog", "title": "Каталог открывается", "service": "client", "argv": ["python", "/client/check.py", "products"], "exitCode": 0, "timeoutSec": 30, "retries": 5 },
+    { "id": "login-all", "title": "Вход работает для всех пользователей", "service": "client", "argv": ["python", "/client/check.py", "ivan,olga,petr,anna,sergey"], "exitCode": 0, "stdoutMatches": "OK 10/10", "timeoutSec": 30, "retries": 5 }
+  ],
+  "observations": [
+    { "id": "probe", "title": "Прогон запросов через nginx", "service": "client", "argv": ["sh", "-c", "python /client/check.py all; true"] },
+    { "id": "nginx-config", "title": "Действующая конфигурация nginx", "service": "web", "argv": ["nginx", "-T"] }
+  ],
+  "actions": [
+    { "id": "reload-nginx", "title": "Перечитать конфигурацию nginx", "description": "Проверяет конфиг и выполняет nginx -s reload.", "steps": [
+      { "kind": "exec", "service": "web", "argv": ["sh", "-c", "nginx -t && nginx -s reload"] }
+    ] },
+    { "id": "restart-api", "title": "Перезапустить бэкенды", "description": "Перезапускает api1 и api2.", "steps": [
+      { "kind": "service", "service": "api1", "op": "restart" },
+      { "kind": "service", "service": "api2", "op": "restart" }
+    ] }
+  ],
+  "fault": [
+    { "kind": "file", "from": "tutor/fault/default.conf", "to": "files/nginx/conf.d/default.conf" },
+    { "kind": "exec", "service": "web", "argv": ["nginx", "-s", "reload"] }
+  ],
+  "solution": [
+    { "kind": "file", "from": "tutor/solution/default.conf", "to": "files/nginx/conf.d/default.conf" },
+    { "kind": "exec", "service": "web", "argv": ["nginx", "-s", "reload"] }
+  ]
+}

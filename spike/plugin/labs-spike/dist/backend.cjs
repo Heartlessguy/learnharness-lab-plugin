@@ -73,7 +73,7 @@ class LabBox {
     fs.writeFileSync(path.join(this.ws, "compose.override.yaml"), JSON.stringify(over, null, 1));
     const up = await this.compose(["up", "-d", "--build", "--quiet-pull"], { timeoutMs: 420000, signal });
     if (up.code !== 0) throw new Error(`docker compose up failed:\n${up.err.slice(-4000)}`);
-    const ready = await this.checks(lab.ready, signal);
+    const t = Date.now(), ready = await this.checks(lab.ready, signal); this.readyMs = Date.now() - t;
     if (ready.some(c => c.status !== "passed")) throw new Error(`Not ready:\n${JSON.stringify(ready, null, 1)}`);
   }
   async steps(steps, signal) {
@@ -94,9 +94,17 @@ class LabBox {
         if (ok) return last; await new Promise(x => setTimeout(x, 1500)); }
       return last; }));
   }
-  // Evidence of the healthy run can outlive the fault for a while: give the symptom up to 40 s to appear.
-  async settle(list, signal) { const end = Date.now() + 40000, once = list.map(c => ({ ...c, retries: 0 }));
-    while (Date.now() < end) { if ((await this.checks(once, signal)).some(c => c.status === "failed")) return; } }
+  // The fault must hold without a break: at least 3 failed runs in a row over holdMs. A restart also fails for a moment, so a short failure proves nothing.
+  // The failing stretch must begin within 40 s, because evidence of the healthy run can outlive the fault for a while.
+  async broken(list, signal, holdMs = 30000) {
+    const once = list.map(c => ({ ...c, retries: 0 })), begin = Date.now(); let since = 0, runs = 0, r;
+    for (;;) { const at = Date.now(); r = await this.checks(once, signal);
+      if (r.some(c => c.status === "failed")) { since ||= at; if (++runs >= 3 && Date.now() - since >= holdMs) return; }
+      else { since = runs = 0; if (Date.now() - begin > 40000) throw new Error(`After the fault at least one check must keep failing, but all of them pass:\n${JSON.stringify(r, null, 1)}`); }
+      await new Promise(x => setTimeout(x, 1500)); }
+  }
+  // The learner may stop the lab and come back: neither the fault nor the repair may depend on a running process.
+  async restartAll(signal) { for (const a of [["stop", "-t", "5"], ["start"]]) { const r = await this.compose(a, { timeoutMs: 120000, signal }); if (r.code !== 0) throw new Error(`docker compose ${a[0]} failed:\n${r.err.slice(-2000)}`); } }
   async proof(signal) {
     let stage = "validate"; const t0 = Date.now();
     const done = r => { this.proofs.push({ stage, ok: r.ok, sec: Math.round((Date.now() - t0) / 1000) }); return r; };
@@ -104,13 +112,14 @@ class LabBox {
       const h = hash(this.bundle), lab = this.lab(), all = (rs, s) => rs.every(r => r.status === s), show = rs => JSON.stringify(rs, null, 1);
       stage = "healthy"; await this.fresh(lab, signal); let r = await this.checks(lab.checks, signal); if (!all(r, "passed")) throw new Error(`Checks must pass on the healthy lab:\n${show(r)}`);
       stage = "fault"; await this.steps(lab.fault, signal);
-      await this.settle(lab.checks, signal);
-      const brief = lab.checks.map(c => ({ ...c, retries: Math.min(c.retries ?? 0, 2) }));
-      for (let i = 0; i < 3; i++) { r = await this.checks(brief, signal); if (!r.some(c => c.status === "failed")) throw new Error(`After the fault at least one check must fail every time (run ${i + 1}/3):\n${show(r)}`); }
+      await this.broken(lab.checks, signal);
       stage = "solution"; await this.steps(lab.solution, signal); r = await this.checks(lab.checks, signal); if (!all(r, "passed")) throw new Error(`Checks must pass after the solution:\n${show(r)}`);
+      stage = "solution-restart"; await this.restartAll(signal); r = await this.checks([...lab.ready, ...lab.checks], signal); if (!all(r, "passed")) throw new Error(`The repaired lab must still pass after docker compose stop and start:\n${show(r)}`);
       stage = "actions"; for (const o of lab.observations) { const x = await this.compose(["exec", "-T", o.service, ...o.argv], { signal }); if (x.code !== 0) throw new Error(`Observation ${o.id} failed:\n${(x.err + x.out).slice(-1500)}`); }
       for (const a of lab.actions) await this.steps(a.steps, signal);
-      stage = "handoff"; await this.fresh(lab, signal); await this.steps(lab.fault, signal); await this.settle(lab.checks, signal); r = await this.checks(lab.checks, signal); if (!r.some(c => c.status === "failed")) throw new Error(`The fault did not reproduce on a clean start:\n${show(r)}`);
+      stage = "handoff"; await this.fresh(lab, signal); await this.steps(lab.fault, signal); await this.broken(lab.checks, signal);
+      stage = "fault-restart"; await this.restartAll(signal);
+      try { await this.broken(lab.checks, signal, Math.max(30000, 2 * this.readyMs)); } catch (e) { throw new Error(`The fault must survive docker compose stop and start; keep it in a file, a volume or the data, not in a running process.\n${e.message}`); }
       this.proven = h; return done({ ok: true, ports: this.ports });
     } catch (e) { const l = await this.compose(["logs", "--no-color", "--tail", "40"]).catch(() => ({ out: "" })); return done({ ok: false, stage, report: `${e.message}\n--- recent logs ---\n${(l.out ?? "").slice(-5000)}` }); }
   }
