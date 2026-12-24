@@ -159,7 +159,7 @@ test("hash follows content", async () => { const a = await hashBundle(b); assert
 - Produces: `validateSource(composeYaml: string, lab: Lab): string[]` – до вызова Docker; `validateResolved(config: unknown, lab: Lab, workspaceDir: string): string[]` – по выводу `docker compose config --format json`.
 
 - [ ] **Step 1:** Падающие тесты. Верные `tiny` и `kafka` дают `[]`. Каждая строка ниже – отдельный тест, ожидающий нарушение с именем сервиса и поля:
-  - `validateSource`: верхний уровень кроме `services`, `networks`, `volumes`; `include`, `extends`, `env_file`, `ports`, `container_name`, `labels`, неэкранированный `$`; файл `.env` в лабе.
+  - `validateSource`: верхний уровень кроме `services`, `volumes`; `include`, `extends`, `env_file`, `ports`, `container_name`, `labels`, неэкранированный `$`; файл `.env` в лабе.
   - `validateResolved`, сервис: `privileged`, `cap_add` кроме `NET_ADMIN`, `devices`, `security_opt`, `network_mode`, `pid`, `ipc`, `userns_mode`, `volumes_from`, `restart` не `no`, любое неизвестное поле, `image` без тега или с `latest`, нет лимита памяти, сумма памяти больше `requirements.memoryMiB`.
   - Монтирование: `/var/run/docker.sock`, `/`, домашняя папка, ссылка наружу; том с `driver_opts` или `external`; внешняя сеть.
   - `build`: `context` вне лабы, ключи кроме `context`, `dockerfile`, `args`, `target`.
@@ -218,7 +218,7 @@ function freePorts(names: string[]): Promise<Record<string, number>>;
 class LabInvalidError extends Error { violations: string[] }
 ```
 
-- [ ] **Step 1:** Падающие тесты `renderOverride`: имя проекта `lhlab-<id>`, порт вида `127.0.0.1:<host>:<container>`, обе метки у каждого сервиса, тома и сети, при `internet: false` – сеть выбранным в Task 1 способом.
+- [ ] **Step 1:** Падающие тесты `renderOverride`: имя проекта `lhlab-<id>`, порт вида `127.0.0.1:<host>:<container>`, обе метки у каждого сервиса, тома и сети, сеть `default`, при `internet: false` – с `internal: true`; каждый порт открывает сервис-посредник `lhlab-gw-<имя>` (`busybox:1.37`, `nc -lk -p P -e nc SERVICE P`, 16 МиБ) в сетях `default` и `edge`, сами сервисы лабы портов не публикуют.
 - [ ] **Step 2:** Падающие Docker-тесты на `tiny` в папке `lh тест dir`:
 
 ```ts
@@ -243,7 +243,7 @@ await runner.runSteps(ref, lab.solution); // → "passed"
 - Consumes: `Runner`, `LabRef`, `hashBundle`, `resetWorkspace`.
 - Produces: `prove(runner: Runner, ref: LabRef, o: { signal?: AbortSignal; onStage?(s: ProofStage): void }): Promise<{ ok: true; hash: string } | { ok: false; stage: ProofStage; report: string }>`; `type ProofStage = "validate" | "healthy" | "fault" | "solution" | "actions" | "handoff"`.
 
-- [ ] **Step 1:** Падающие тесты с поддельным исполнителем, каждый проверяет `stage` отказа: проверка падает на исправной лабе → `healthy`; поломка ничего не ломает → `fault`; проверка падает в 2 из 3 прогонов → `fault`; решение не чинит → `solution`; действие завершилось ошибкой → `actions`; после сброса поломка не воспроизвелась → `handoff`; статус `error` нигде не считается падением проверки. Успех: порядок стадий как в разделе 7 дизайна, хеш равен `hashBundle`, сброс после каждого действия.
+- [ ] **Step 1:** Падающие тесты с поддельным исполнителем, каждый проверяет `stage` отказа: проверка падает на исправной лабе → `healthy`; поломка ничего не ломает → `fault`; проверка ещё проходит сразу после поломки, а через 10 секунд падает → успех (ожидание до 40 секунд, время в тесте подменяется); проверка падает в 2 из 3 прогонов → `fault`; решение не чинит → `solution`; действие завершилось ошибкой → `actions`; после сброса поломка не воспроизвелась → `handoff`; статус `error` нигде не считается падением проверки. Успех: порядок стадий как в разделе 7 дизайна, хеш равен `hashBundle`, сброс после каждого действия.
 - [ ] **Step 2:** Реализовать. `report` содержит результаты проверок и последние 50 строк логов упавших сервисов.
 - [ ] **Step 3:** Docker-тесты: `tiny` и `kafka` дают `ok: true` и остаются в состоянии поломки. `npm test && npm run test:docker` – PASS. Коммит `feat: lab proof`.
 
