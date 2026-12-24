@@ -40,6 +40,8 @@ export interface LabManager {
   bundleDir(id: string): string;
   prove(id: string, signal?: AbortSignal): Promise<ProofResult>;
   buildLogs(id: string, service: string): Promise<string>;
+  /** Did the proof succeed for exactly the files that are there now? */
+  isProven(id: string): Promise<boolean>;
   finishBuild(id: string): Promise<LabView>;
   failBuild(id: string, reason: string): Promise<void>;
   check(id: string): Promise<CheckResult[]>;
@@ -179,9 +181,10 @@ export function createManager(o: ManagerOptions): LabManager {
       if (!names.includes(service)) throw new LabError("unknown-service", { available: names.join(", ") });
       return r.logs(id, service, 120);
     },
+    isProven: async id => { const state = await known(id); return !!state.provenHash && state.provenHash === await hashBundle(manager.bundleDir(id)); },
     finishBuild: id => queue(id, async () => {
       const state = await known(id), lab = await readLab(id);
-      if (state.status !== "building" || Array.isArray(lab) || !state.provenHash || state.provenHash !== await hashBundle(manager.bundleDir(id))) throw new LabError("unproven");
+      if (state.status !== "building" || Array.isArray(lab) || !await manager.isProven(id)) throw new LabError("unproven");
       await save({ ...state, status: "running", title: lab.title, symptom: lab.symptom });
       building.delete(id);
       return view((await store.get(id))!, await look());
