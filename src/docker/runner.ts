@@ -6,7 +6,7 @@ import { resolveInside } from "../lab/files.ts";
 import type { Check, Lab, Step } from "../lab/types.ts";
 import { validateResolved, validateSource } from "../lab/validate.ts";
 import type { Engine, RunResult } from "./engine.ts";
-import { GATEWAY_IMAGE, projectOf, renderOverride } from "./override.ts";
+import { GATEWAY_IMAGE, PLUGIN_ID, projectOf, renderOverride } from "./override.ts";
 
 export type CheckResult = { id: string; title: string; status: "passed" | "failed" | "error"; detail: string };
 export interface LabRef { id: string; dir: string; lab: Lab; ports: Record<string, number> }
@@ -18,6 +18,10 @@ export interface Runner {
   runChecks(ref: LabRef, checks: Check[], signal?: AbortSignal): Promise<CheckResult[]>;
   observe(ref: LabRef, signal?: AbortSignal): Promise<ObservationResult[]>;
   services(id: string): Promise<ServiceState[]>;
+  /** Every lab of this plugin that has containers, known to the plugin or not. */
+  overview(): Promise<{ id: string; running: number; total: number }[]>;
+  /** Upper bound: images built for the lab, shared layers included. */
+  diskMiB(id: string): Promise<number>;
   logs(id: string, service: string, lines: number): Promise<string>;
   stop(id: string): Promise<void>;
   start(id: string): Promise<void>;
@@ -116,6 +120,23 @@ export function createRunner(engine: Engine, o: { dependencyWaitMs?: number } = 
         const code = state === "exited" && /^Exited \((\d+)\)/.exec(status ?? "");
         return { name: name!, state: state ?? "unknown", ...(code && { exitCode: Number(code[1]) }) };
       }).sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async overview() {
+      const labs = new Map<string, { id: string; running: number; total: number }>();
+      for (const line of await lines(["ps", "-a", "--format", '{{.Label "io.lhlab.id"}}\t{{.State}}\t{{.Label "com.docker.compose.service"}}', "--filter", `label=io.lhlab.plugin=${PLUGIN_ID}`])) {
+        const [id, state, service] = line.split("\t");
+        if (!id || !/^[a-z0-9]{8}$/.test(id)) continue;
+        const lab = labs.get(id) ?? { id, running: 0, total: 0 };
+        lab.total++;
+        if ((state === "running" || state === "paused") && !service?.startsWith("lhlab-gw-")) lab.running++;
+        labs.set(id, lab);
+      }
+      return [...labs.values()];
+    },
+    async diskMiB(id) {
+      const images = [...new Set(await lines(["images", "-q", "--filter", `reference=${projectOf(id)}-*`]))];
+      if (!images.length) return 0;
+      return Math.ceil((await lines(["image", "inspect", "--format", "{{.Size}}", ...images])).reduce((sum, n) => sum + Number(n), 0) / 1048576);
     },
     async logs(id, service, count) { return output(await must(["logs", "--tail", String(count), container(id, service)], 20000), 16000); },
     async stop(id) { const all = await containers(id); if (all.length) await must(["stop", "-t", "5", ...all], 120000); },

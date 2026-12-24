@@ -25,6 +25,7 @@ function fake(t: Parameters<typeof labDir>[0], o: { status?: (w: World, now: num
     async runChecks(_r, checks) { now += 100; world.runs++; if (checks === lab.ready) return [result("passed")]; return [result(o.status ? o.status(world, now) : world.broken ? "failed" : "passed")]; },
     async observe() { log.push("observe"); return [{ id: "page", title: "", ok: o.observeOk ?? true, output: "seen" }]; },
     async services() { return [{ name: "web", state: "running" }]; },
+    async overview() { return []; }, async diskMiB() { return 0; },
     async logs(_id, service) { return `log of ${service}`; },
     async stop() { log.push("stop"); }, async start() { log.push("start"); world.restarts++; world.since = now; },
     async down() { log.push("down"); }, async unlock() {},
