@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { parse } from "yaml";
 import { resolveInside } from "../lab/files.ts";
 import type { Check, Lab, Step } from "../lab/types.ts";
-import { validateResolved, validateSource } from "../lab/validate.ts";
+import { bindsOf, nestedBinds, validateResolved, validateSource, type Bind } from "../lab/validate.ts";
 import type { Engine, RunResult } from "./engine.ts";
-import { GATEWAY_IMAGE, PLUGIN_ID, projectOf, renderOverride } from "./override.ts";
+import { BINDS_LABEL, GATEWAY_IMAGE, PLUGIN_ID, projectOf, renderOverride } from "./override.ts";
 
 export type CheckResult = { id: string; title: string; status: "passed" | "failed" | "error"; detail: string };
 export interface LabRef { id: string; dir: string; lab: Lab; ports: Record<string, number> }
@@ -59,6 +59,16 @@ export function createRunner(engine: Engine, o: { dependencyWaitMs?: number } = 
   const lines = async (args: string[]) => (await must(args, 30000)).stdout.split("\n").map(l => l.trim()).filter(Boolean);
   const containers = (id: string) => lines(["ps", "-aq", ...ofLab(id)]);
 
+  /** What the containers of the lab mount now. It can differ from compose.yaml, which may have changed since. */
+  async function liveBinds(id: string): Promise<Bind[]> {
+    const ids = await containers(id);
+    if (!ids.length) return [];
+    return (await lines(["inspect", "--format", "{{json .Config.Labels}}", ...ids])).flatMap(line => {
+      const labels = JSON.parse(line) as Record<string, string>;
+      return (JSON.parse(labels[BINDS_LABEL] ?? "[]") as Omit<Bind, "service">[]).map(b => ({ ...b, service: labels["com.docker.compose.service"] ?? "?" }));
+    });
+  }
+
   /** The learner may have edited the workspace, so it is checked again before every use of compose.yaml. */
   async function prepare(ref: LabRef, signal?: AbortSignal) {
     const cwd = join(ref.dir, "workspace"), base = ["compose", "-p", projectOf(ref.id), "--project-directory", cwd, "-f", "compose.yaml"];
@@ -70,7 +80,10 @@ export function createRunner(engine: Engine, o: { dependencyWaitMs?: number } = 
     try { resolved = JSON.parse(config.stdout); } catch { throw new LabInvalidError(["compose.yaml: too large"]); }
     const refused = validateResolved(resolved, ref.lab, cwd);
     if (refused.length) throw new LabInvalidError(refused);
-    await writeFile(join(cwd, "compose.override.yaml"), renderOverride(ref.lab, ref.id, Object.keys(resolved.services), Object.keys(parse(text).volumes ?? {}), ref.ports));
+    // Holds for all containers of a lab together, so no later start or restart can be led outside either.
+    const binds = bindsOf(resolved), nested = nestedBinds([...await liveBinds(ref.id), ...binds]);
+    if (nested.length) throw new LabInvalidError(nested);
+    await writeFile(join(cwd, "compose.override.yaml"), renderOverride(ref.lab, ref.id, Object.keys(resolved.services), Object.keys(parse(text).volumes ?? {}), ref.ports, binds));
     return (args: string[], timeoutMs: number) => must([...base, "-f", "compose.override.yaml", ...args], timeoutMs, signal, cwd);
   }
 
@@ -79,7 +92,7 @@ export function createRunner(engine: Engine, o: { dependencyWaitMs?: number } = 
     const result = (status: CheckResult["status"], detail: string) => ({ id: c.id, title: c.title, status, detail });
     if (r.timedOut) return result("error", `no answer in ${c.timeoutSec} s`);
     if (/^Error response from daemon: .*(is not running|is paused|No such container)/im.test(r.stderr)) return result("failed", `service ${c.service} is not running`);
-    if (/^(OCI runtime exec failed|Error response from daemon|Cannot connect)/im.test(output(r, 65536)) && r.code !== c.exitCode) return result("error", output(r, 400));
+    if (/^(OCI runtime exec failed|Error response from daemon|Cannot connect|failed to connect to the docker API|error during connect)/im.test(output(r, 65536)) && r.code !== c.exitCode) return result("error", output(r, 400));
     return result(r.code === c.exitCode && (!c.stdoutMatches || new RegExp(c.stdoutMatches).test(r.stdout)) ? "passed" : "failed", output(r, 400));
   }
 

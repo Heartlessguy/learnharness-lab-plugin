@@ -30,5 +30,5 @@ test("build, stop, restart the app, start, reset, remove", async t => {
   assert.equal(labs.length, 1); assert.equal(labs[0]!.status, "running"); assert.equal(orphans.some(o => o.id === id), false);
 
   await next.remove(id);
-  assert.deepEqual(await leftovers(engine, id), []); assert.deepEqual(await readdir(root), []);
+  assert.deepEqual(await leftovers(engine, id), []); assert.equal((await readdir(root)).includes(id), false);
 });

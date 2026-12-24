@@ -7,7 +7,8 @@ const id = Type.String({ pattern: "^[a-z0-9][a-z0-9_-]{0,39}$" });
 // Never an option of the docker command line, never one of the plugin's own gateway services.
 const service = Type.String({ pattern: "^(?!lhlab-)[a-z0-9][a-z0-9_-]{0,39}$" });
 const argv = Type.Array(Type.String({ maxLength: 16384 }), { minItems: 1, maxItems: 64 });
-const timeoutSec = Type.Optional(Type.Integer({ minimum: 1, maximum: 600 }));
+const seconds = (maximum: number) => Type.Optional(Type.Integer({ minimum: 1, maximum }));
+const timeoutSec = seconds(600); // of a step. Checks and observations run while a person waits, so they get less.
 
 const StepSchema = Type.Union([
   object({ kind: Type.Literal("exec"), service, argv, timeoutSec }),
@@ -15,8 +16,8 @@ const StepSchema = Type.Union([
   object({ kind: Type.Literal("file"), from: Type.String({ pattern: "^(tutor|files)/." }), to: Type.String({ pattern: "^(files/.|compose\\.yaml$)" }) }),
 ]);
 const CheckSchema = object({ id, title: text(200), service, argv, exitCode: Type.Optional(Type.Integer()), stdoutMatches: Type.Optional(Type.String({ maxLength: 500 })),
-  timeoutSec, retries: Type.Optional(Type.Integer({ minimum: 0, maximum: 240 })) });
-const ObservationSchema = object({ id, title: text(200), service, argv, timeoutSec });
+  timeoutSec: seconds(30), retries: Type.Optional(Type.Integer({ minimum: 0, maximum: 240 })) });
+const ObservationSchema = object({ id, title: text(200), service, argv, timeoutSec: seconds(60) });
 const ActionSchema = object({ id, title: text(200), description: text(1000), steps: Type.Array(StepSchema, { minItems: 1, maxItems: 20 }) });
 const LabSchema = object({
   formatVersion: Type.Literal(1), title: text(200), topic: text(200), goal: text(1000), symptom: text(1000), language: Type.String({ pattern: "^[A-Za-z-]{2,20}$" }),

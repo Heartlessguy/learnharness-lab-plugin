@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -106,4 +106,17 @@ test("start follows depends_on, and a dependency that stays sick does not block 
   await runner.stop(ref.id);
   await createRunner(engine, { dependencyWaitMs: 4000 }).start(ref.id);
   assert.equal((await runner.services(ref.id)).find(s => s.name === "client")!.state, "running");
+});
+
+test("a service cannot swap the folder another service mounts", async t => {
+  const { engine, runner, ref } = await realLab(t), compose = join(ref.dir, "workspace/compose.yaml"), files = join(ref.dir, "workspace/files");
+  ref.lab.requirements.memoryMiB = 128; await mkdir(join(files, "data"));
+  const yaml = (a: string, b: string) => `services:\n  web:\n    image: busybox:1.37\n    init: true\n    mem_limit: 32m\n    command: httpd -f -p 8080 -h /w\n    volumes: ['${a}']\n  b:\n    image: busybox:1.37\n    init: true\n    mem_limit: 32m\n    command: sleep 600\n    volumes: [${b}]\n`;
+  await writeFile(compose, yaml("./files:/w", "'./files/data:/data'"));
+  await assert.rejects(runner.up(ref), (e: Error) => e instanceof LabInvalidError && /service web/.test(e.message));
+  assert.deepEqual(await leftovers(engine, ref.id), []);
+  // The same in two moves: first without the inner mount, then a new compose.yaml that looks harmless on its own.
+  await writeFile(compose, yaml("./files:/w", "")); await runner.up(ref);
+  await writeFile(compose, yaml("./files:/w:ro", "'./files/data:/data'"));
+  await assert.rejects(runner.runSteps(ref, [{ kind: "service", service: "b", op: "recreate" }]), (e: Error) => e instanceof LabInvalidError && /service web/.test(e.message));
 });

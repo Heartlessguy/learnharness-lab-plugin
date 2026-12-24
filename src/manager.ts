@@ -12,8 +12,8 @@ import { LabStore, type LabState } from "./store.ts";
 export type LabStatus = LabState["status"] | "docker-unavailable";
 export type LabView = Omit<LabState, "status" | "provenHash" | "version"> & { status: LabStatus; connect: Lab["connect"]; goal?: string; workspace: string; diskMiB?: number };
 export interface LabInspection { view: LabView; services: ServiceState[]; observations: ObservationResult[]; actions: { id: string; title: string; description: string }[]; logs?: string }
-export interface Budget { engine: "ok" | EngineProblem; limitMiB: number; activeLab?: { id: string; title: string } }
-export type LabErrorCode = "gone" | "active" | "memory" | "docker" | "unproven" | "not-running" | "not-usable" | "unknown-action" | "unknown-service" | "invalid" | "port" | "reset" | "containers-gone";
+export interface Budget { engine: "ok" | EngineProblem; limitMiB: number; activeLab?: { id: string; title: string; building?: true } }
+export type LabErrorCode = "gone" | "active" | "memory" | "docker" | "unproven" | "not-running" | "not-usable" | "unknown-action" | "unknown-service" | "invalid" | "port" | "reset" | "containers-gone" | "used" | "action";
 
 const MESSAGES: Record<LabErrorCode, string> = {
   gone: "This lab was removed.", active: "Another lab is already running or being built: {title}. Stop it first.",
@@ -22,6 +22,7 @@ const MESSAGES: Record<LabErrorCode, string> = {
   "unknown-action": "Unknown action. Available: {available}", "unknown-service": "Unknown service. Available: {available}",
   invalid: "The learner's compose.yaml is not allowed to run: {violations}", port: "Port {port} on this computer is taken by another program. Free it, or reset the lab to get new ports.",
   reset: "The lab could not be reset. Try again or remove it.", "containers-gone": "The containers of this lab were deleted. A reset creates them again.",
+  used: "This plan already gave a lab. A new lab needs a new lab_plan.", action: "The action did not succeed, so the lab may be in between. Look at lab_status.",
 };
 export class LabError extends Error {
   code: LabErrorCode; params: Record<string, string | number>;
@@ -35,6 +36,8 @@ export interface LabManager {
   get(id: string): Promise<LabView>;
   forChat(chatId: string): Promise<LabView | null>;
   forPlan(chatId: string, planQuestionId: string): Promise<LabView | null>;
+  /** Has this consent already given a working lab? Stays true after the lab is deleted. */
+  isUsed(chatId: string, planQuestionId: string): Promise<boolean>;
   budget(): Promise<Budget>;
   beginBuild(o: { chatId: string; planQuestionId: string; memoryMiB: number; internet: boolean; title: string; symptom: string }): Promise<LabState>;
   bundleDir(id: string): string;
@@ -44,9 +47,9 @@ export interface LabManager {
   isProven(id: string): Promise<boolean>;
   finishBuild(id: string): Promise<LabView>;
   failBuild(id: string, reason: string): Promise<void>;
-  check(id: string): Promise<CheckResult[]>;
-  act(id: string, actionId: string): Promise<void>;
-  inspect(id: string, o: { logs?: { service: string; lines: number } }): Promise<LabInspection>;
+  check(id: string, signal?: AbortSignal): Promise<CheckResult[]>;
+  act(id: string, actionId: string, signal?: AbortSignal): Promise<void>;
+  inspect(id: string, o: { logs?: { service: string; lines: number } }, signal?: AbortSignal): Promise<LabInspection>;
   solution(id: string): Promise<{ cause: string; solution: string }>;
   start(id: string): Promise<void>;
   stop(id: string): Promise<void>;
@@ -117,6 +120,11 @@ export function createManager(o: ManagerOptions): LabManager {
       connect: Array.isArray(lab) ? [] : lab.connect.map(c => ({ ...c, ...(c.command && { command: fill(c.command) }), ...(c.url && { url: fill(c.url) }) })),
       status: status === "building" || status === "error" ? status : !seen ? "docker-unavailable" : seen.get(state.id)?.running ? "running" : "stopped" };
   }
+  /** The lab a lesson is about: the one that works or is being built, else the latest. */
+  function newest(all: LabState[], chatId: string, seen: Awaited<ReturnType<typeof look>>): LabState | undefined {
+    const mine = all.filter(s => s.chatId === chatId);
+    return mine.find(s => s.status === "building" || (s.status !== "error" && (seen ? !!seen.get(s.id)?.running : s.status === "running"))) ?? mine[0];
+  }
   async function active(except?: string): Promise<LabState | undefined> {
     const seen = await look();
     return (await store.all()).find(s => s.id !== except && (s.status === "building" || (s.status !== "error" && seen?.get(s.id)?.running)));
@@ -144,18 +152,20 @@ export function createManager(o: ManagerOptions): LabManager {
       return { labs, orphans: [...seen ?? []].filter(([id]) => !ids.has(id)).map(([id, x]) => ({ id, containers: x.total })) };
     },
     async get(id) { return view(await known(id), await look()); },
-    async forChat(chatId) { const seen = await look(), state = (await store.all()).find(s => s.chatId === chatId); return state ? view(state, seen) : null; },
+    async forChat(chatId) { const seen = await look(), state = newest(await store.all(), chatId, seen); return state ? view(state, seen) : null; },
     async forPlan(chatId, planQuestionId) { const seen = await look(), state = (await store.all()).find(s => s.chatId === chatId && s.planQuestionId === planQuestionId); return state ? view(state, seen) : null; },
+    isUsed: (chatId, planQuestionId) => store.isUsed(chatId, planQuestionId),
     async budget() {
       const engine = await connected();
       if ("problem" in engine) return { engine, limitMiB: o.limitMiB() };
       const lab = await active();
-      return { engine: "ok", limitMiB: Math.min(o.limitMiB(), engine.memTotalMiB), ...(lab && { activeLab: { id: lab.id, title: lab.title } }) };
+      return { engine: "ok", limitMiB: Math.min(o.limitMiB(), engine.memTotalMiB), ...(lab && { activeLab: { id: lab.id, title: lab.title, ...(lab.status === "building" && { building: true as const }) } }) };
     },
     beginBuild: request => exclusive(async () => {
       await runner();
       const { limitMiB } = await manager.budget();
       if (request.memoryMiB > limitMiB) throw new LabError("memory", { needed: request.memoryMiB, limit: limitMiB });
+      if (await store.isUsed(request.chatId, request.planQuestionId)) throw new LabError("used");
       await refuseSecond();
       lastCreated = Math.max(Date.now(), lastCreated + 1);
       const state: LabState = { version: 1, id: randomBytes(4).toString("hex"), ...request, status: "building", ports: {}, createdAt: new Date(lastCreated).toISOString() };
@@ -185,6 +195,7 @@ export function createManager(o: ManagerOptions): LabManager {
     finishBuild: id => queue(id, async () => {
       const state = await known(id), lab = await readLab(id);
       if (state.status !== "building" || Array.isArray(lab) || !await manager.isProven(id)) throw new LabError("unproven");
+      await store.markUsed(state.chatId, state.planQuestionId);
       await save({ ...state, status: "running", title: lab.title, symptom: lab.symptom });
       building.delete(id);
       return view((await store.get(id))!, await look());
@@ -196,22 +207,24 @@ export function createManager(o: ManagerOptions): LabManager {
       await save({ ...state, status: "error", error: reason });
       try { await (await runner()).down(id); } catch { /* look() removes the containers when Docker is back */ }
     }),
-    check: id => queue(id, async () => {
+    check: (id, signal) => queue(id, async () => {
       const { state, ref, r } = await running(id);
-      const results = await r.runChecks(ref, ref.lab.checks.map(c => ({ ...c, retries: Math.min(c.retries, 3) })));
+      const results = await r.runChecks(ref, ref.lab.checks.map(c => ({ ...c, retries: Math.min(c.retries, 3) })), signal);
       await save({ ...state, lastChecks: { at: new Date().toISOString(), results } });
       return results;
     }),
-    act: (id, actionId) => queue(id, async () => {
+    act: (id, actionId, signal) => queue(id, async () => {
       const { ref, r } = await running(id), action = ref.lab.actions.find(a => a.id === actionId);
       if (!action) throw new LabError("unknown-action", { available: ref.lab.actions.map(a => a.id).join(", ") });
-      await r.runSteps(ref, action.steps).catch(explain);
-      changed();
+      try { await r.runSteps(ref, action.steps, signal); } catch (e) {
+        if (signal?.aborted || e instanceof LabInvalidError || e instanceof PortBusyError) explain(e);
+        throw new LabError("action"); // the message quotes the step, which may name files of tutor/
+      } finally { changed(); }
     }),
-    inspect: (id, { logs }) => queue(id, async () => {
+    inspect: (id, { logs }, signal) => queue(id, async () => {
       const state = await known(id), r = await runner(), ref = await refOf(state), seen = await look(), services = await r.services(id);
       if (logs && !services.some(s => s.name === logs.service)) throw new LabError("unknown-service", { available: services.map(s => s.name).join(", ") });
-      return { view: await view(state, seen), services, observations: seen?.get(id)?.running ? await r.observe(ref) : [],
+      return { view: await view(state, seen), services, observations: seen?.get(id)?.running ? await r.observe(ref, signal) : [],
         actions: ref.lab.actions.map(({ id, title, description }) => ({ id, title, description })), ...(logs && { logs: await r.logs(id, logs.service, logs.lines) }) };
     }),
     async solution(id) {

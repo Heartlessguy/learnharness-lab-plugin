@@ -126,7 +126,7 @@ test("removing during a check waits for it, later calls say the lab is gone", as
   late.catch(() => {});
   await new Promise(r => setTimeout(r, 50)); assert.deepEqual(order, []); finish();
   await checking; await removing; await assert.rejects(late, code("gone"));
-  assert.deepEqual(order, ["check", "down"]); assert.deepEqual(await readdir(root), []);
+  assert.deepEqual(order, ["check", "down"]); assert.equal((await readdir(root)).includes(id), false);
   await assert.rejects(manager.remove(id), code("gone")); await assert.rejects(manager.remove("../../x"), code("gone"));
 });
 test("actions: by name only, and only while running", async t => {
@@ -187,4 +187,26 @@ test("budget tells what is possible", async t => {
   const { manager, engine } = setup(t); assert.deepEqual(await manager.budget(), { engine: "ok", limitMiB: 4096 });
   const lab = await build(manager); assert.deepEqual((await manager.budget()).activeLab, { id: lab.id, title: lab.title });
   engine.problem = "remote"; assert.deepEqual((await manager.budget()).engine, { problem: "remote", detail: "" });
+});
+test("a plan that gave a lab is used up, also after the lab is deleted and the app restarted", async t => {
+  const s = setup(t), { id } = await build(s.manager); await s.manager.remove(id);
+  assert.equal(await s.manager.isUsed("chat1", "q1"), true); assert.equal(await s.manager.isUsed("chat2", "q1"), false);
+  await assert.rejects(s.make().beginBuild(request()), code("used")); await build(s.make(), { planQuestionId: "q2" });
+});
+test("the lab that works is shown, not a newer failed build", async t => {
+  const { manager } = setup(t), a = await build(manager); await manager.stop(a.id);
+  const b = await manager.beginBuild(request({ planQuestionId: "q2" })); await manager.failBuild(b.id, "timeout");
+  assert.equal((await manager.forChat("chat1"))!.id, b.id, "nothing runs: the latest news");
+  await manager.start(a.id); assert.equal((await manager.forChat("chat1"))!.id, a.id);
+});
+test("a failed action does not tell its steps", async t => {
+  const { manager, runner } = setup(t), { id } = await build(manager); runner.runSteps = async () => { throw new Error('Step {"from":"tutor/broken.conf"} failed'); };
+  await assert.rejects(manager.act(id, "restart-web"), e => { assert.doesNotMatch((e as Error).message + JSON.stringify((e as LabError).params), /tutor|Step/); return code("action")(e); });
+});
+test("budget says when the other lab is still being built", async t => {
+  const { manager } = setup(t), { id } = await manager.beginBuild(request()); assert.deepEqual((await manager.budget()).activeLab, { id, title: "План", building: true });
+});
+test("the caller can give up a check", async t => {
+  const { manager, runner } = setup(t), { id } = await build(manager); let seen: AbortSignal | undefined; runner.runChecks = async (_r, _c, s) => { seen = s; return []; };
+  const { signal } = new AbortController(); await manager.check(id, signal); assert.equal(seen, signal);
 });

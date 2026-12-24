@@ -41,6 +41,9 @@ test("no Docker: launch is off with a reason and comes back when Docker does", a
 test("a running lab can be stopped right in the card", async () => {
   let b = busy; const m = mount(() => b); await m.settle(); assert.equal(button(m.root, "Запустить").disabled, true); b = ok; await m.click(m.root, "Остановить её"); assert.deepEqual(m.calls.find(c => c[0] === "stop"), ["stop", { id: "aaaaaaaa" }]); assert.equal(button(m.root, "Запустить").disabled, false); m.a.abort();
 });
+test("a lab that is still being built is stopped as a build", async () => {
+  const m = mount(() => ({ ...ok, activeLab: { id: "aaaaaaaa", title: "Старая", building: true } })); await m.settle(); await m.click(m.root, "Остановить сборку"); assert.ok(m.calls.some(c => c[0] === "cancelBuild" && c[1].id === "aaaaaaaa")); assert.ok(!m.calls.some(c => c[0] === "stop")); m.a.abort();
+});
 test("a restored answer is shown again", async () => { const m = mount(() => ok); await m.settle(); m.handle.update({ answer: { status: "ready", value: { decision: "change", text: "Меньше" } }, active: true }); assert.equal(m.root.querySelector("textarea").value, "Меньше"); m.a.abort(); });
 
 test("tool cards: the solution stays hidden until asked for twice", async () => {

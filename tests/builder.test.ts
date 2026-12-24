@@ -40,6 +40,10 @@ test("one consent gives one lab, a failed build may be repeated", async t => {
   await s.host.teacher("lab_build", { questionId: "q1" }); await built(s, "task2");
   assert.equal((await s.manager.list()).labs.length, 1, "the failed one is replaced"); await assert.rejects(s.host.teacher("lab_build", { questionId: "q1" }), /already/);
 });
+test("a deleted lab does not come back on the old consent", async t => {
+  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); await built(s); await s.host.call("remove", { id: (await s.manager.forChat("chat1"))!.id });
+  await assert.rejects(s.host.teacher("lab_build", { questionId: "q1" }), /new lab_plan/); assert.equal(s.host.tasks.length, 1, "no model is paid");
+});
 for (const status of ["failed", "cancelled", "interrupted"] as const) test(`a ${status} task leaves an error and no containers`, async t => {
   const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); await s.host.builder("task1", "write_files", { files: tiny }); await s.host.builder("task1", "run_proof"); assert.equal(s.docker.size, 1);
   s.host.fail("task1", status, status === "failed" ? "max_turns" : status); await s.host.format("task1"); assert.equal((await s.manager.forChat("chat1"))!.status, "error"); assert.equal(s.docker.size, 0);

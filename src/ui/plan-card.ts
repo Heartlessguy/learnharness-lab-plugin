@@ -44,7 +44,7 @@ export function planCard(ctx: PluginFrontendContext, api: Api): PluginQuestionRe
         if (!verdict.ok || problem) {
           const warning = el("div", "warning", el("span", "", problem || (verdict.ok ? "" : verdict.reason))); root.append(warning);
           const other = budget?.activeLab;
-          if (other) ctx.ui.mountButton(warning, { label: t("plan.stopOther"), size: "sm", variant: "outline", onClick: async () => { try { await api.run("stop", other.id); } catch (e) { problem = (e as Error).message; draw(); return; } await refresh(); } }, { signal: s });
+          if (other) ctx.ui.mountButton(warning, { label: t(other.building ? "action.cancelBuild" : "plan.stopOther"), size: "sm", variant: "outline", onClick: async () => { try { await api.run(other.building ? "cancelBuild" : "stop", other.id); } catch (e) { problem = (e as Error).message; draw(); return; } await refresh(); } }, { signal: s });
           else if (budget || problem) ctx.ui.mountButton(warning, { label: t("plan.retry"), size: "sm", variant: "outline", onClick: refresh }, { signal: s });
         }
         const options = el("div"); root.append(options);

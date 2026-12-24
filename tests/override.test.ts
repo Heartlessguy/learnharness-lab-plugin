@@ -10,7 +10,7 @@ const render = (l = lab) => parse(renderOverride(l, "abc12345", ["web", "other"]
 test("everything carries the labels of the lab", () => {
   const o = render();
   assert.equal(o.name, "lhlab-abc12345");
-  for (const x of [o.services.web, o.services.other, o.services["lhlab-gw-web"], o.volumes.data, o.networks.default, o.networks.edge]) assert.deepEqual(x.labels, labels);
+  for (const x of [o.services.web, o.services.other, o.services["lhlab-gw-web"], o.volumes.data, o.networks.default, o.networks.edge]) for (const [k, v] of Object.entries(labels)) assert.equal(x.labels[k], v);
 });
 test("only a gateway publishes a port, on loopback", () => {
   const o = render(), gw = o.services["lhlab-gw-web"];

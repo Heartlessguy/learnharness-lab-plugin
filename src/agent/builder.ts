@@ -70,10 +70,11 @@ export function createBuilder(ctx: PluginBackendContext, manager: LabManager, se
     if ("refusal" in found) throw new Error(found.refusal);
     const existing = await manager.forPlan(chatId, questionId);
     if (existing && existing.status !== "error") throw new Error(`This plan already has a lab: ${existing.id} (${existing.status}). A new lab needs a new lab_plan.`);
+    if (await manager.isUsed(chatId, questionId)) throw new LabError("used");
     const { engine, limitMiB, activeLab } = await manager.budget(), needed = found.plan.memoryMiB;
     if (engine !== "ok") throw new LabError("docker", { problem: engine.problem, detail: engine.detail });
     if (needed > limitMiB) throw new LabError("memory", { needed, limit: limitMiB });
-    if (activeLab) throw new LabError("active", activeLab);
+    if (activeLab) throw new LabError("active", { id: activeLab.id, title: activeLab.title });
     return { plan: found.plan, model: await model(chatId) };
   }
 

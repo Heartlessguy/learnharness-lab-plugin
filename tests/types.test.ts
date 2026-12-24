@@ -23,6 +23,8 @@ for (const [name, patch, mention] of [
   ["bad regexp", { checks: [{ ...check, stdoutMatches: "(" }] }, /stdoutMatches/],
   ["unknown step kind", { fault: [{ kind: "shell", command: "rm" }] }, /fault/],
   ["a step that writes outside files", { fault: [{ kind: "file", from: "tutor/x", to: "tutor/y" }] }, /fault/],
+  ["a check that can block the lab for minutes", { checks: [{ ...check, timeoutSec: 31 }] }, /checks/],
+  ["an observation that can block the lab for minutes", { observations: [{ ...tiny.observations[0], timeoutSec: 61 }] }, /observations/],
   ["a service name that looks like an option", { checks: [{ ...check, service: "--rm" }] }, /service/],
   ["a service name reserved by the plugin", { checks: [{ ...check, service: "lhlab-gw-x" }] }, /service/],
 ] as const) test(`rejects ${name}`, () => assert.match(errorsOf({ ...tiny, ...patch }).join("\n"), mention));

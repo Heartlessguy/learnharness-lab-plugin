@@ -1,8 +1,8 @@
-import { existsSync, realpathSync } from "node:fs";
-import { join, sep } from "node:path";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { parse } from "yaml";
 import { resolveInside } from "./files.ts";
-import type { Lab, Step } from "./types.ts";
+import type { Lab } from "./types.ts";
 
 // compose.yaml is written by a model. Everything that is not on these lists is refused, including keys Docker adds later.
 const SERVICE_KEYS = new Set(["image", "build", "command", "entrypoint", "environment", "depends_on", "healthcheck", "mem_limit", "volumes", "init", "working_dir",
@@ -73,6 +73,7 @@ export function validateResolved(config: unknown, lab: Lab, workspaceDir: string
       else if (mount.type !== "tmpfs") say(`mount type ${String(mount.type)} is not allowed`);
     }
   }
+  if (!bad.length) bad.push(...nestedBinds(bindsOf(config)));
   const total = Math.ceil(memory / MiB), agreed = lab.requirements.memoryMiB;
   if (total > agreed) bad.push(`compose.yaml: memory limits add up to ${total} MiB, more than requirements.memoryMiB (${agreed})`);
   for (const [name, value] of Object.entries(volumes)) {
@@ -86,6 +87,35 @@ export function validateResolved(config: unknown, lab: Lab, workspaceDir: string
   return [...bad, ...unknownServices(lab, Object.keys(config.services))];
 }
 
+/** A folder of the host that a service mounts, or builds from (then it is only read). */
+export interface Bind { service: string; source: string; writable: boolean }
+export function bindsOf(config: unknown): Bind[] {
+  return Object.entries(map(map(config).services)).flatMap(([service, value]) => {
+    const { build, volumes } = map(value), context = map(build).context;
+    return [...list(volumes).map(map).filter(m => m.type === "bind").map(m => ({ service, source: String(m.source), writable: m.read_only !== true })),
+      ...(typeof context === "string" ? [{ service, source: context, writable: false }] : [])];
+  });
+}
+/**
+ * A service that can write to a folder can replace anything inside it by a link to the outside, and Docker follows
+ * that link the next time it starts a container that mounts it. So nothing else may be mounted from inside such a folder.
+ */
+export function nestedBinds(binds: readonly Bind[]): string[] {
+  const key = (path: string) => { const s = statSync(path, { bigint: true, throwIfNoEntry: false }); return s && `${s.dev}:${s.ino}`; };
+  // Compared by identity, because the same folder can be written in several ways (links, upper and lower case).
+  const above = (path: string): Set<string | undefined> => {
+    const found = new Set<string | undefined>();
+    for (const from of new Set([path, existsSync(path) ? realpathSync(path) : path])) for (let at = dirname(from); ; at = dirname(at)) { found.add(key(at)); if (at === dirname(at)) break; }
+    return found;
+  };
+  const inner = binds.map(b => ({ ...b, above: above(b.source) })), bad = new Set<string>();
+  for (const outer of binds.filter(b => b.writable)) {
+    const id = key(outer.source);
+    if (id) for (const b of inner) if (b.above.has(id)) bad.add(`service ${outer.service}: can write to ${outer.source}, so ${b.source} inside it cannot be used by service ${b.service}. Mount separate folders, or add :ro`);
+  }
+  return [...bad];
+}
+
 /** Checks on the file list of bundle/. */
 export function validateFiles(files: readonly string[], lab: Lab): string[] {
   const has = new Set(files), steps = [...lab.fault, ...lab.solution, ...lab.actions.flatMap(a => a.steps)];
@@ -94,9 +124,9 @@ export function validateFiles(files: readonly string[], lab: Lab): string[] {
     ...files.filter(f => !/^(compose\.yaml|lab\.json|(files|tutor)\/.+)$/.test(f)).map(f => `file ${f} is not allowed, use files/ or tutor/`)];
 }
 
+/** Does not say where a service is used: the learner sees this too, and it could point at the fault. */
 function unknownServices(lab: Lab, services: string[]): string[] {
-  const known = new Set(services), steps = (at: string, all: Step[]) => all.flatMap(s => s.kind === "file" ? [] : [[at, s.service] as const]);
-  const used = [...(["ports", "ready", "checks", "observations"] as const).flatMap(k => lab[k].map(x => [k, x.service] as const)),
-    ...steps("fault", lab.fault), ...steps("solution", lab.solution), ...lab.actions.flatMap(a => steps(`actions/${a.id}`, a.steps))];
-  return [...new Set(used.filter(([, s]) => !known.has(s)).map(([at, s]) => `lab.json/${at}: service ${s} is not in compose.yaml`))];
+  const known = new Set(services), steps = [...lab.fault, ...lab.solution, ...lab.actions.flatMap(a => a.steps)];
+  const used = [...[...lab.ports, ...lab.ready, ...lab.checks, ...lab.observations].map(x => x.service), ...steps.flatMap(s => s.kind === "file" ? [] : [s.service])];
+  return [...new Set(used)].filter(s => !known.has(s)).sort().map(s => `service ${s} is needed by the lab but is not in compose.yaml`);
 }

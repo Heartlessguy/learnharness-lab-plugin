@@ -90,6 +90,18 @@ test("resolved: refuses a mount through a link to the outside", t => {
   (r.config.services.web as any).volumes = [{ type: "bind", source: join(r.ws, "files/link"), target: "/h" }];
   assert.match(violations(r), /web.*mount/);
 });
+// Whoever can write to a folder can replace what is inside it by a link to the outside, and the next start of the other mount follows it.
+const bind = (source: string, o = {}) => ({ type: "bind", source, target: "/t", ...o });
+function two(t: Parameters<typeof tempDir>[0], a: object, b: object) { const r = resolved(t); const web = r.config.services.web as any; web.mem_limit = String(MiB); r.config.services = { a: { ...web, ...a }, b: { ...web, ...b } } as any; return r; }
+test("resolved: refuses a writable mount around another mount or a build", t => {
+  const at = resolved(t).ws, files = join(at, "files"), app = join(files, "app"), check = (a: object, b: object) => { const r = two(t, a, b); return validateResolved(r.config, { ...lab, ports: [], ready: [], checks: [], observations: [], actions: [], fault: [], solution: [] }, at).join("\n"); };
+  assert.match(check({ volumes: [bind(files)] }, { volumes: [bind(app)] }), /service a.*files.*service b/);
+  assert.match(check({ volumes: [bind(files)] }, { volumes: [bind(app, { read_only: true })] }), /service a.*service b/);
+  assert.match(check({ volumes: [bind(files), bind(app)] }, {}), /service a/);
+  assert.match(check({ volumes: [bind(files)] }, { image: undefined, build: { context: app, dockerfile: "Dockerfile" } }), /service a.*service b/);
+  assert.equal(check({ volumes: [bind(files, { read_only: true })] }, { volumes: [bind(app)] }), "", "a read-only mount cannot change anything");
+  assert.equal(check({ volumes: [bind(app)] }, { volumes: [bind(app)] }), "", "a mount point itself cannot be replaced from inside");
+});
 test("resolved: refuses to mount the folder with compose.yaml", t => {
   const r = resolved(t); (r.config.services.web as any).volumes = [{ type: "bind", source: r.ws, target: "/h" }];
   assert.match(violations(r), /web.*mount/);

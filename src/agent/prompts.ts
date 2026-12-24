@@ -53,8 +53,8 @@ File names use only latin letters, digits, ".", "_", "-" and "/".
 
 # lab.json
 All fields of the example below are required, unknown fields are refused.
-- Check: { "id", "title", "service", "argv": ["cmd", "arg"], "exitCode"?: 0, "stdoutMatches"?: regex, "timeoutSec"?: 10, "retries"?: 10 }. Runs inside the service container; retries are 1.5 s apart.
-- Observation: { "id", "title", "service", "argv", "timeoutSec"? }. Read-only and quick.
+- Check: { "id", "title", "service", "argv": ["cmd", "arg"], "exitCode"?: 0, "stdoutMatches"?: regex, "timeoutSec"?: 10 (at most 30), "retries"?: 10 }. Runs inside the service container; retries are 1.5 s apart.
+- Observation: { "id", "title", "service", "argv", "timeoutSec"? (at most 60) }. Read-only and quick.
 - Step: { "kind": "exec", "service", "argv", "timeoutSec"? } | { "kind": "service", "service", "op": "start|stop|restart|pause|unpause|recreate" } | { "kind": "file", "from": "tutor/x", "to": "files/y" }.
 - connect: links are http://127.0.0.1:{{port.NAME}}/..., commands start with "docker compose -p {{project}} exec|logs|ps|top|restart|start|stop" and contain no shell operators.
 - requirements.memoryMiB is at most the agreed memory and at least the sum of all mem_limit values. requirements.internet is what the plan says.
@@ -65,6 +65,7 @@ Clean start, ready passes, all checks pass. Fault applied: at least one check fa
 # Rules
 - compose.yaml: no ports, networks, container_name, restart, env_file, extends, privileged, devices or host mounts. Mount only ./files/... Named volumes without options are fine. Every service needs mem_limit. Use either image or build. Pin image tags that exist for both amd64 and arm64. Write $ as $$.
 - Unless the plan allows internet, running containers have NO internet. Install dependencies in a Dockerfile (build: { context: ./files/app }).
+- If a service mounts a folder writable, nothing inside that folder may be mounted or built by any service. Give each service its own folder below ./files, or add :ro.
 - Mount directories, not single files, when a step replaces a file.
 - Checks test the OUTCOME the learner wants (a message sent now arrives; a request succeeds), never the specific fix, because several repairs can be valid. A check must fail because of the fault, not because of a timeout.
 - Never compare an absolute duration with a fixed threshold: machines differ. For performance topics compare with a reference measured in the same check, or make the broken case at least 20 times slower than the threshold.

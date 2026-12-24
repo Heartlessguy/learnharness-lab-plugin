@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CheckResult } from "./docker/runner.ts";
 
@@ -33,6 +34,15 @@ export class LabStore {
     await mkdir(join(this.dir(state.id), "bundle"), { recursive: true });
     await writeFile(`${file}.tmp`, JSON.stringify(state, null, 2));
     await rename(`${file}.tmp`, file);
+  }
+  /** Used consents outlive their labs: one empty file each, next to the labs. */
+  private consent(chatId: string, planQuestionId: string): string { return join(this.root, "used", createHash("sha256").update(JSON.stringify([chatId, planQuestionId])).digest("hex")); }
+  async isUsed(chatId: string, planQuestionId: string): Promise<boolean> {
+    try { await access(this.consent(chatId, planQuestionId)); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return false; throw e; }
+  }
+  async markUsed(chatId: string, planQuestionId: string): Promise<void> {
+    await mkdir(join(this.root, "used"), { recursive: true });
+    await writeFile(this.consent(chatId, planQuestionId), "");
   }
   async remove(id: string): Promise<void> { await rm(this.dir(id), { recursive: true, force: true }); }
 }
