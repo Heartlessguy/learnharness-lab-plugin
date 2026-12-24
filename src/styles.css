@@ -1,10 +1,10 @@
 :where([class^="lhlab-"], [class*=" lhlab-"]) { box-sizing: border-box; }
 .lhlab-card, .lhlab-panel, .lhlab-list, .lhlab-settings { color: var(--foreground); font-family: var(--font-ui); font-size: .875rem; line-height: 1.45; min-width: 0; }
-.lhlab-card { display: grid; gap: .75rem; }
+.lhlab-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .lhlab-card.lhlab-tool { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .lhlab-tool > :is(ul, div) { flex-basis: 100%; }
-.lhlab-panel { display: grid; gap: 1rem; padding: 1rem; align-content: start; overflow-wrap: anywhere; }
-.lhlab-list { display: grid; gap: 1rem; max-width: 48rem; margin: 0 auto; padding: 1.5rem 1rem; }
+.lhlab-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem; align-content: start; overflow-wrap: anywhere; }
+.lhlab-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 48rem; margin: 0 auto; padding: 1.5rem 1rem; }
 .lhlab-list > article { display: grid; gap: .5rem; padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--card); overflow-wrap: anywhere; }
 .lhlab-title { font-weight: 600; font-size: 1rem; }
 .lhlab-section { font-weight: 600; margin-bottom: .25rem; }

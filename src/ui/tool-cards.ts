@@ -19,15 +19,16 @@ export function confirm(ctx: PluginFrontendContext, signal: AbortSignal, title: 
 export function registerToolCards(ctx: PluginFrontendContext, _api: Api, openPanel: () => void): void {
   const card = (toolName: string, draw: (root: HTMLElement, tool: PluginToolRenderProps) => void, extra: Partial<PluginToolRenderer> = {}) => ctx.registerToolRenderer({ ...extra, toolName, mount(container, tool) {
     const root = el("div", "card tool"); container.append(root);
-    if (tool.state === "output-error") root.append(t("card.toolError", { message: tool.errorText ?? "" })); else draw(root, tool);
+    if (tool.state === "output-error" && !tool.background) root.append(t("card.toolError", { message: tool.errorText ?? "" })); else draw(root, tool);
     return () => root.remove();
   } });
   const done = (tool: PluginToolRenderProps) => tool.state === "output-available";
 
   card("lab_build", (root, tool) => {
     if (!tool.background) { root.append(t("card.building")); return; }
-    const { data, outcome } = tool.output as { data?: { labId?: string; error?: string }; outcome?: { error?: { code: string } } };
-    if (!data?.labId) { root.append(t("card.failed", { reason: reason(data?.error ?? outcome?.error?.code) })); return; }
+    // The host passes the data of format(), or the bare outcome of the task when there is none.
+    const { labId, error } = (tool.output ?? {}) as { labId?: string; error?: string | { code: string } };
+    if (!labId) { root.append(t("card.failed", { reason: reason(typeof error === "object" ? error.code : error) })); return; }
     root.append(el("span", "", t("card.ready")));
     ctx.ui.mountButton(root, { label: t("card.openPanel"), size: "sm", variant: "outline", onClick: openPanel }, { signal: tool.signal });
   }, { backgroundPresentation: "card" });
