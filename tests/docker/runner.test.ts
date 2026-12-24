@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
-import { LabInvalidError, PortBusyError } from "../../src/docker/runner.ts";
+import { createRunner, LabInvalidError, PortBusyError } from "../../src/docker/runner.ts";
 import { leftovers, realLab } from "./support.ts";
 
 test("a lab goes through its whole life", async t => {
@@ -78,4 +78,32 @@ test("a dangerous compose.yaml in the workspace never starts", async t => {
 test("an abort stops the start", async t => {
   const { runner, ref } = await realLab(t);
   await assert.rejects(runner.up(ref, AbortSignal.abort()), { name: "AbortError" });
+});
+
+test("start follows depends_on, and a dependency that stays sick does not block it", async t => {
+  const { engine, runner, ref } = await realLab(t);
+  ref.lab.requirements.memoryMiB = 128;
+  await writeFile(join(ref.dir, "workspace/compose.yaml"), `services:
+  web:
+    image: busybox:1.37
+    init: true
+    mem_limit: 32m
+    command: ["sh", "-c", "sleep 2; exec httpd -f -p 8080 -h /www"]
+    healthcheck: { test: ["CMD", "sh", "-c", "test ! -e /sick && wget -qO- http://127.0.0.1:8080/"], interval: 1s, retries: 30 }
+    volumes: ["./files:/www:ro"]
+  client:
+    image: busybox:1.37
+    init: true
+    mem_limit: 32m
+    command: ["sh", "-c", "wget -qO- http://web:8080/ && exec sleep 600"]
+    depends_on: { web: { condition: service_healthy } }
+`);
+  await runner.up(ref);
+  await runner.stop(ref.id); await runner.start(ref.id);
+  await new Promise(r => setTimeout(r, 500));
+  assert.deepEqual((await runner.services(ref.id)).map(s => [s.name, s.state]), [["client", "running"], ["web", "running"]]);
+  await runner.runSteps(ref, [{ kind: "exec", service: "web", argv: ["touch", "/sick"] }]);
+  await runner.stop(ref.id);
+  await createRunner(engine, { dependencyWaitMs: 4000 }).start(ref.id);
+  assert.equal((await runner.services(ref.id)).find(s => s.name === "client")!.state, "running");
 });

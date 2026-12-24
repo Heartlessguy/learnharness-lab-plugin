@@ -41,7 +41,7 @@ const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, 
 });
 const output = (r: RunResult, max: number) => `${r.stdout}${r.stdout && r.stderr && !r.stdout.endsWith("\n") ? "\n" : ""}${r.stderr}`.trim().slice(-max);
 
-export function createRunner(engine: Engine): Runner {
+export function createRunner(engine: Engine, o: { dependencyWaitMs?: number } = {}): Runner {
   const container = (id: string, service: string) => `${projectOf(id)}-${service}-1`;
   const ofLab = (id: string) => ["--filter", `label=com.docker.compose.project=${projectOf(id)}`];
   async function must(args: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string): Promise<RunResult> {
@@ -119,7 +119,32 @@ export function createRunner(engine: Engine): Runner {
     },
     async logs(id, service, count) { return output(await must(["logs", "--tail", String(count), container(id, service)], 20000), 16000); },
     async stop(id) { const all = await containers(id); if (all.length) await must(["stop", "-t", "5", ...all], 120000); },
-    async start(id) { const all = await containers(id); if (!all.length) throw new Error("The containers of this lab are gone"); await must(["start", ...all], 120000); },
+    /** Like `docker compose start`, but without reading compose.yaml and without giving up on a sick dependency: in a broken lab that is normal. */
+    async start(id) {
+      const ids = await containers(id);
+      if (!ids.length) throw new Error("The containers of this lab are gone");
+      const rows = (await lines(["inspect", "--format", '{{.Id}}\t{{index .Config.Labels "com.docker.compose.service"}}\t{{index .Config.Labels "com.docker.compose.depends_on"}}', ...ids])).map(l => l.split("\t"));
+      const waiting = rows.map(([container, service, needs]) => ({ container: container!, service: service!, needs: (needs ?? "").split(",").filter(Boolean).map(n => n.split(":") as [string, string]) }));
+      const byService = new Map(waiting.map(w => [w.service, w.container])), started = new Set<string>();
+      const settled = async (service: string, condition: string) => {
+        const container = byService.get(service), end = Date.now() + (o.dependencyWaitMs ?? 60000);
+        while (container && condition !== "service_started" && Date.now() < end) {
+          const [state, health] = (await lines(["inspect", "--format", "{{.State.Status}}\t{{if .State.Health}}{{.State.Health.Status}}{{end}}", container]))[0]!.split("\t");
+          if (condition === "service_healthy" ? health === "healthy" || !health || state !== "running" : state !== "running") return;
+          await pause(500);
+        }
+      };
+      // Gateways first: when a port is taken, nothing else has been started yet.
+      const gateways = waiting.filter(w => w.service.startsWith("lhlab-gw-"));
+      if (gateways.length) await must(["start", ...gateways.map(w => w.container)], 60000);
+      for (let rest = waiting.filter(w => !gateways.includes(w)); rest.length;) {
+        const next = rest.filter(w => w.needs.every(([s]) => started.has(s) || !byService.has(s))), batch = next.length ? next : rest;
+        await Promise.all(batch.flatMap(w => w.needs).map(([s, condition]) => settled(s, condition)));
+        await must(["start", ...batch.map(w => w.container)], 120000);
+        for (const w of batch) started.add(w.service);
+        rest = rest.filter(w => !batch.includes(w));
+      }
+    },
     async down(id) {
       const project = projectOf(id);
       const sweep = async (find: string[], remove: string[]) => { const found = await lines(find); if (found.length) await must([...remove, ...new Set(found)], 120000); };
