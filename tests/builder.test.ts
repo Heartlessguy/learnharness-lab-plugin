@@ -20,13 +20,15 @@ function start(t: Parameters<typeof setup>[0], posed: Posed[] = [approved], o: {
 const walk = (dir: string): string[] => readdirSync(dir).flatMap(n => statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]);
 const tiny = walk(fixture("tiny")).map(p => ({ path: relative(fixture("tiny"), p).replaceAll("\\", "/"), content: readFileSync(p, "utf8") }));
 const settled = () => new Promise(r => setTimeout(r, 30));
+/** The task has really started: its lab exists. A fixed pause is too short on a busy computer. */
+async function opened(s: ReturnType<typeof start>) { for (const end = Date.now() + 10000; Date.now() < end; await settled()) if (await s.manager.forChat("chat1")) return; throw new Error("the build did not start"); }
 async function built(s: ReturnType<typeof start>, id = "task1") { await s.host.builder(id, "write_files", { files: tiny }); await s.host.builder(id, "run_proof"); await s.host.submit(id); return s.host.format(id); }
 
 test("consent, build, hand over", async t => {
   const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" });
   assert.equal(s.host.tasks.length, 1); assert.equal(await s.manager.forChat("chat1"), null, "preparing has no side effects");
   const { options } = s.host.tasks[0]!; assert.equal(options.maxTurns, 60); assert.equal(options.timeoutMs, 1800000); assert.deepEqual(options.model, { provider: "p", id: "strong" }); assert.match(options.prompt, /Консюмер молчит/);
-  s.host.run("task1"); await settled(); assert.equal((await s.manager.forChat("chat1"))!.status, "building");
+  s.host.run("task1"); await opened(s); assert.equal((await s.manager.forChat("chat1"))!.status, "building");
   const { text } = await built(s), view = (await s.manager.forChat("chat1"))!;
   assert.equal(view.status, "running"); assert.match(text, new RegExp(view.id)); assert.match(text, /docker compose -p lhlab-/); assert.match(text, /слова ok на ней нет/);
   assert.doesNotMatch(text, /tiny-secret/);
@@ -34,7 +36,7 @@ test("consent, build, hand over", async t => {
 for (const [name, posed] of [["declined", { id: "q1", answer: { decision: "decline" } }], ["unanswered", { id: "q1" }]] as [string, Posed][])
   test(`no build without consent: ${name}`, async t => { const s = start(t, [posed]); await assert.rejects(s.host.teacher("lab_build", { questionId: "q1" })); assert.equal(s.host.tasks.length, 0); });
 test("one consent gives one lab, a failed build may be repeated", async t => {
-  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.run("task1"); await settled();
+  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.run("task1"); await opened(s);
   await assert.rejects(s.host.teacher("lab_build", { questionId: "q1" }), /already/);
   s.host.fail("task1", "failed"); assert.match((await s.host.format("task1")).text, /timeout/); assert.equal((await s.manager.forChat("chat1"))!.error, "timeout");
   await s.host.teacher("lab_build", { questionId: "q1" }); await built(s, "task2");
@@ -51,8 +53,8 @@ for (const status of ["failed", "cancelled", "interrupted"] as const) test(`a ${
 test("a task stopped before it ran still gets an answer", async t => { const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.fail("task1", "cancelled", "cancelled"); assert.match((await s.host.format("task1")).text, /cancelled/); });
 test("when the lab cannot begin, the builder is stopped and the teacher learns why", async t => {
   const s = start(t, [approved, { id: "q2", answer: { decision: "approve" } }]); await s.host.teacher("lab_build", { questionId: "q1" }); await s.host.teacher("lab_build", { questionId: "q2" });
-  s.host.run("task1"); await settled(); s.host.run("task2"); await settled();
-  assert.ok(s.host.tasks[1]!.abort.signal.aborted); assert.match((await s.host.format("task2")).text, /Another lab/);
+  s.host.run("task1"); await opened(s); s.host.run("task2");
+  assert.match((await s.host.format("task2")).text, /Another lab/); assert.ok(s.host.tasks[1]!.abort.signal.aborted);
 });
 test("Docker off or another lab running: refused before any model is paid", async t => {
   const s = start(t, [approved, { id: "q2", answer: { decision: "approve" } }]); s.engine.problem = "not-running"; await assert.rejects(s.host.teacher("lab_build", { questionId: "q1" }), /Docker/);
@@ -60,7 +62,7 @@ test("Docker off or another lab running: refused before any model is paid", asyn
 });
 
 test("write_files writes all or nothing", async t => {
-  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.run("task1"); await settled();
+  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.run("task1"); await opened(s);
   const dir = s.manager.bundleDir((await s.manager.forChat("chat1"))!.id);
   for (const path of ["../x", "files/../../x", "/etc/x", "files/.env", "state.json", "files/a b", "files/c:x", "files/", "compose.override.yaml", "files/a/../b"])
     await assert.rejects(s.host.builder("task1", "write_files", { files: [{ path: "lab.json", content: "{}" }, { path, content: "x" }] }), /[Nn]othing was written/, path);
@@ -87,14 +89,14 @@ test("the model: settings, then the session, then the strong slot, else a clear 
 });
 
 test("rebuild: only a failed lab, same plan, the old one goes", async t => {
-  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.run("task1"); await settled(); s.host.fail("task1", "failed"); await s.host.format("task1");
+  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.run("task1"); await opened(s); s.host.fail("task1", "failed"); await s.host.format("task1");
   const old = (await s.manager.forChat("chat1"))!.id; const twice = await Promise.all([s.host.call("rebuild", { id: old }), s.host.call("rebuild", { id: old })]);
   assert.equal(twice.filter(r => "error" in r).length, 1, "a double click starts one build"); assert.equal(s.host.tasks.length, 2); assert.equal(s.host.tasks[1]!.options.purpose, "user");
   const now = (await s.manager.forChat("chat1"))!; assert.equal(now.status, "building"); assert.notEqual(now.id, old); assert.equal((await s.manager.list()).labs.length, 1);
   await built(s, "task2"); assert.equal((await s.manager.forChat("chat1"))!.status, "running"); assert.ok("error" in await s.host.call("rebuild", { id: now.id }));
 });
 test("a build can be stopped from the interface", async t => {
-  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.run("task1"); await settled(); const { id } = (await s.manager.forChat("chat1"))!;
+  const s = start(t); await s.host.teacher("lab_build", { questionId: "q1" }); s.host.run("task1"); await opened(s); const { id } = (await s.manager.forChat("chat1"))!;
   await s.host.call("cancelBuild", { id }); await s.host.format("task1"); assert.equal((await s.manager.forChat("chat1"))!.error, "cancelled");
 });
 
