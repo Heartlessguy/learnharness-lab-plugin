@@ -157,8 +157,8 @@ export function createRunner(engine: Engine, o: { dependencyWaitMs?: number } = 
     async start(id) {
       const ids = await containers(id);
       if (!ids.length) throw new Error("The containers of this lab are gone");
-      const rows = (await lines(["inspect", "--format", '{{.Id}}\t{{index .Config.Labels "com.docker.compose.service"}}\t{{index .Config.Labels "com.docker.compose.depends_on"}}', ...ids])).map(l => l.split("\t"));
-      const waiting = rows.map(([container, service, needs]) => ({ container: container!, service: service!, needs: (needs ?? "").split(",").filter(Boolean).map(n => n.split(":") as [string, string]) }));
+      const rows = (await lines(["inspect", "--format", '{{.Id}}\t{{index .Config.Labels "com.docker.compose.service"}}\t{{index .Config.Labels "com.docker.compose.depends_on"}}\t{{range $name, $_ := .NetworkSettings.Networks}}{{$name}},{{end}}', ...ids])).map(l => l.split("\t"));
+      const waiting = rows.map(([container, service, needs, networks]) => ({ container: container!, service: service!, networks: (networks ?? "").split(","), needs: (needs ?? "").split(",").filter(Boolean).map(n => n.split(":") as [string, string]) }));
       const byService = new Map(waiting.map(w => [w.service, w.container])), started = new Set<string>();
       const settled = async (service: string, condition: string) => {
         const container = byService.get(service), end = Date.now() + (o.dependencyWaitMs ?? 60000);
@@ -170,6 +170,8 @@ export function createRunner(engine: Engine, o: { dependencyWaitMs?: number } = 
       };
       // Gateways first: when a port is taken, nothing else has been started yet.
       const gateways = waiting.filter(w => w.service.startsWith("lhlab-gw-"));
+      // Docker 29.4 takes a container off its network when a start fails because of a taken port. Later starts then succeed, but without the port.
+      for (const g of gateways) for (const network of ["default", "edge"].map(n => `${projectOf(id)}_${n}`)) if (!g.networks.includes(network)) await must(["network", "connect", network, g.container], 20000);
       if (gateways.length) await must(["start", ...gateways.map(w => w.container)], 60000);
       for (let rest = waiting.filter(w => !gateways.includes(w)); rest.length;) {
         const next = rest.filter(w => w.needs.every(([s]) => started.has(s) || !byService.has(s))), batch = next.length ? next : rest;

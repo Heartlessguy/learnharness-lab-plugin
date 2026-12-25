@@ -58,6 +58,14 @@ test("a lab goes through its whole life", async t => {
     await runner.runSteps(ref, [{ kind: "exec", service: "web", argv: ["test", "-e", "/kept"] }]);
     assert.equal(await page(), "ok\n");
   });
+  // Docker 29.4 does this by itself after a start that failed because of a taken port, and then starts without the port.
+  await t.test("start brings back the port of a gateway that lost its network", async () => {
+    await runner.stop(ref.id);
+    const lost = await engine.docker(["network", "disconnect", `lhlab-${ref.id}_edge`, `lhlab-${ref.id}-lhlab-gw-web-1`], { timeoutMs: 20000 });
+    assert.equal(lost.code, 0, lost.stderr);
+    await runner.start(ref.id);
+    assert.equal(await page(), "ok\n");
+  });
   await t.test("down leaves nothing of the lab and does not touch others", async () => {
     await runner.down(ref.id);
     assert.deepEqual(await leftovers(engine, ref.id), []);
