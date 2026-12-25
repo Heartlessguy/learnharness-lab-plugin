@@ -1,8 +1,12 @@
-# Labs on the fly
+# LearnHarness Labs Plugin
+99,9% vibecoded. idgaf.
 
 **English** | [Русский](README_ru.md)
 
-A plugin for [LearnHarness](https://github.com/amosblomqvist/learnharness). During a lesson on an IT topic, the tutor offers you a lab: a real environment in Docker on your computer with something broken in it. You repair it in your own terminal while the tutor looks at its state and gives hints.
+<img width="1280" alt="image" src="https://github.com/user-attachments/assets/bcb7afa7-096c-4805-97c6-0fdb6bd02f80" />
+
+
+A plugin for [LearnHarness](https://github.com/amosblomqvist/learnharness). During a lesson on an IT topic, the tutor offers you a lab: a real environment in Docker on your computer with something broken in it. You repair it in your own terminal while the tutor looks at its state and gives hints. Mainly concieved as a troubleshooting playground for operational folks (devops, dpa ans such)
 
 A separate agent invents the fault and builds the lab for your topic and level. Before you get the lab, the plugin proves that it breaks and can be repaired.
 
