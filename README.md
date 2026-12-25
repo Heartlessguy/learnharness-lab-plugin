@@ -55,17 +55,21 @@ Each proof takes 2–4 minutes of that time. A build is limited to 30 minutes an
 - Learning sessions only, not practice.
 - You can peek at the cause of the fault, because the lab files are on your disk. The plugin protects you from accidental spoilers.
 - `docker compose` reads `compose.yaml` from the current folder. If a command from the panel complains about an unrelated file, run it from a folder that has no such file.
-- Tested only on macOS with Docker Desktop. **Not tested** with Docker on Windows and Linux.
+- Lessons in the app are tested only on macOS with Docker Desktop. On Linux, only the automated tests with Docker have been run. **Not tested** with Docker on Windows.
 
 ## Installation
 
-There is no release yet. Build the plugin:
+1. Download `labs-on-the-fly-<version>.zip` from the [latest release](https://github.com/Heartlessguy/learnharness-lab-plugin/releases/latest).
+2. Unpack it into `plugins/labs-on-the-fly/dist/` inside the LearnHarness data folder. On macOS that is `~/Library/Application Support/LearnHarness/data/`.
+3. Restart the app and enable "Labs on the fly" in the plugin settings.
+
+To update, replace only `dist/`: your labs are in the `data/` folder next to it.
+
+To build the plugin yourself, run this and use the contents of `dist/`:
 
 ```bash
 npm ci && npm run build
 ```
-
-Copy the contents of `dist/` to `plugins/labs-on-the-fly/dist/` inside the LearnHarness data folder, restart the app and enable the plugin in the settings.
 
 ## Development
 
