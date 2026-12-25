@@ -3,7 +3,7 @@
 
 [English](README.md) | **Русский**
 
-<img width="1280" alt="image" src="https://github.com/user-attachments/assets/bcb7afa7-096c-4805-97c6-0fdb6bd02f80" />
+<img width="1280" alt="Урок по nginx с панелью лабы" src="docs/image.png" />
 
 Плагин для [LearnHarness](https://github.com/amosblomqvist/learnharness). Во время урока по IT-теме учитель предлагает лабу: настоящее окружение в Docker на вашем компьютере, в котором что-то сломано. Вы чините его в своём терминале, учитель смотрит на состояние и подсказывает. Задумано прежде всего как площадка для траблшутинга для тех, кто занимается эксплуатацией: девопсов, DBA и им подобных.
 

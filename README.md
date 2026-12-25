@@ -3,7 +3,7 @@
 
 **English** | [Русский](README_ru.md)
 
-<img width="1280" alt="image" src="https://github.com/user-attachments/assets/bcb7afa7-096c-4805-97c6-0fdb6bd02f80" />
+<img width="1280" alt="A lesson on nginx with the lab panel" src="docs/image.png" />
 
 
 A plugin for [LearnHarness](https://github.com/amosblomqvist/learnharness). During a lesson on an IT topic, the tutor offers you a lab: a real environment in Docker on your computer with something broken in it. You repair it in your own terminal while the tutor looks at its state and gives hints. Mainly conceived as a troubleshooting playground for operational folks (devops, DBA and such)
