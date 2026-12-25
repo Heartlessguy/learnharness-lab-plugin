@@ -1,78 +1,80 @@
 # Labs on the fly
 
-Плагин для [LearnHarness](https://github.com/amosblomqvist/learnharness). Во время урока по IT-теме учитель предлагает лабу: настоящее окружение в Docker на вашем компьютере, в котором что-то сломано. Вы чините его в своём терминале, учитель смотрит на состояние и подсказывает.
+**English** | [Русский](README_ru.md)
 
-Поломку придумывает и собирает отдельный агент под вашу тему и уровень. Прежде чем отдать лабу, плагин доказывает, что она ломается и чинится.
+A plugin for [LearnHarness](https://github.com/amosblomqvist/learnharness). During a lesson on an IT topic, the tutor offers you a lab: a real environment in Docker on your computer with something broken in it. You repair it in your own terminal while the tutor looks at its state and gives hints.
 
-## Как это работает
+A separate agent invents the fault and builds the lab for your topic and level. Before you get the lab, the plugin proves that it breaks and can be repaired.
 
-1. Учитель показывает план запуска: чему учит лаба, какие сервисы, сколько памяти. Без вашего согласия ничего не запускается.
-2. Агент собирает лабу в фоне, урок продолжается.
-3. В панели справа появляются симптом, ссылки, команды и кнопки «Проверить», «Остановить», «Сбросить», «Удалить».
-4. Вы чините лабу, учитель помогает наводящими вопросами. «Проверить» покажет, пропал ли симптом.
+## How it works
 
-Лаба хранится, пока вы её не удалите. Все лабы видны в пункте «Лабы» в боковой панели.
+1. The tutor shows a launch plan: what the lab teaches, which services it runs and how much memory it needs. Nothing starts without your consent.
+2. The agent builds the lab in the background while the lesson goes on.
+3. The panel on the right shows the symptom, links, commands and the buttons "Check", "Stop", "Reset" and "Delete".
+4. You repair the lab, and the tutor helps with guiding questions. "Check" shows whether the symptom is gone.
 
-## Что нужно
+A lab is kept until you delete it. All labs are listed under "Labs" in the sidebar.
 
-- LearnHarness 0.9.2 или новее.
-- Docker Desktop или Docker Engine с Compose v2 на этом же компьютере. Удалённый Docker не поддерживается.
-- По умолчанию до 4 ГиБ памяти на лабу, лимит меняется в настройках плагина.
-- Настроенная в LearnHarness модель. По умолчанию лабы собирает модель урока.
+## Requirements
 
-## Что плагин запускает на компьютере
+- LearnHarness 0.9.2 or newer.
+- Docker Desktop or Docker Engine with Compose v2 on the same computer. Remote Docker is not supported.
+- Up to 4 GiB of memory per lab by default. You can change the limit in the plugin settings.
+- A model configured in LearnHarness. By default, labs are built by the model of the lesson.
 
-- Контейнеры, тома и сети с именами `lhlab-<id>…`. Чужие контейнеры он не трогает.
-- Файл Compose написан моделью, поэтому проходит проверку по списку разрешённого: без `privileged`, без сокета Docker, без папок вне лабы, с лимитом памяти у каждого сервиса.
-- Порты открываются только на `127.0.0.1`. Работающие сервисы не имеют доступа в интернет, если в плане запуска не сказано иное.
-- Образы скачиваются из публичных реестров, при сборке образов доступ в интернет есть. Скачанные общие образы после удаления лабы остаются.
+## What the plugin runs on your computer
 
-Контейнеры не равны виртуальной машине: плагин ограничивает лабу, но запускает код, который написала модель.
+- Containers, volumes and networks named `lhlab-<id>…`. It does not touch other containers.
+- The Compose file is written by a model, so it is checked against an allowlist: no `privileged`, no Docker socket, no folders outside the lab, and a memory limit for every service.
+- Ports are opened on `127.0.0.1` only. Running services have no internet access unless the launch plan says otherwise.
+- Images are downloaded from public registries, and image builds have internet access. Shared images that were downloaded stay after a lab is deleted.
 
-## Сколько это стоит
+Containers are not a virtual machine: the plugin restricts the lab, but it does run code written by a model.
 
-Измерено на `claude-code:opus`, Docker Desktop, macOS. Замеров мало: по одной сборке на лабу.
+## What it costs
 
-| Лаба | Время | Ходы | Выходные токены |
+Measured with `claude-code:opus` and Docker Desktop on macOS. There are few measurements: one build per lab.
+
+| Lab | Time | Turns | Output tokens |
 | --- | --- | --- | --- |
-| PostgreSQL | 3 мин 17 с | 3 | 13 тыс. |
-| Kafka | 14 мин 27 с | 5 | 14 тыс. |
-| RabbitMQ | 5 мин 41 с | 3 | 13 тыс. |
+| PostgreSQL | 3 min 17 s | 3 | 13k |
+| Kafka | 14 min 27 s | 5 | 14k |
+| RabbitMQ | 5 min 41 s | 3 | 13k |
 
-RabbitMQ собрана на текущей версии, PostgreSQL и Kafka – на предварительной. Kafka-лабу из таблицы более строгая нынешняя проверка потом отклонила: поломка пропадала после остановки.
+RabbitMQ was built with the current version, PostgreSQL and Kafka with a preliminary one. The current, stricter check later rejected the Kafka lab from the table: its fault disappeared after a stop.
 
-Из этого времени 2–4 минуты занимает каждое доказательство. Лимит сборки – 30 минут и 60 ходов.
+Each proof takes 2–4 minutes of that time. A build is limited to 30 minutes and 60 turns.
 
-## Ограничения
+## Limitations
 
-- Одновременно работает или собирается одна лаба.
-- Только обучающие сессии, без практики.
-- Причину поломки можно подсмотреть: файлы лабы лежат на вашем диске. От случайных спойлеров плагин защищает.
-- `docker compose` читает `compose.yaml` из текущей папки. Если команда из панели ругается на чужой файл, запустите её из папки, где такого файла нет.
-- Проверено только на macOS с Docker Desktop. На Windows и Linux с Docker **не проверено**.
+- Only one lab can be running or being built at a time.
+- Learning sessions only, not practice.
+- You can peek at the cause of the fault, because the lab files are on your disk. The plugin protects you from accidental spoilers.
+- `docker compose` reads `compose.yaml` from the current folder. If a command from the panel complains about an unrelated file, run it from a folder that has no such file.
+- Tested only on macOS with Docker Desktop. **Not tested** with Docker on Windows and Linux.
 
-## Установка
+## Installation
 
-Готового выпуска пока нет. Соберите плагин:
+There is no release yet. Build the plugin:
 
 ```bash
 npm ci && npm run build
 ```
 
-Скопируйте содержимое `dist/` в папку `plugins/labs-on-the-fly/dist/` внутри данных LearnHarness, перезапустите приложение и включите плагин в настройках.
+Copy the contents of `dist/` to `plugins/labs-on-the-fly/dist/` inside the LearnHarness data folder, restart the app and enable the plugin in the settings.
 
-## Разработка
+## Development
 
-| Команда | Что делает |
+| Command | What it does |
 | --- | --- |
-| `npm run sdk` | скачивает типы API плагинов, нужны для `typecheck` |
-| `npm run typecheck` | проверяет типы |
-| `npm test` | тесты без Docker |
-| `npm run test:docker` | тесты с настоящим Docker, около 4 минут |
-| `npm run package` | собирает zip для выпуска |
+| `npm run sdk` | downloads the plugin API types needed for `typecheck` |
+| `npm run typecheck` | checks types |
+| `npm test` | tests without Docker |
+| `npm run test:docker` | tests with real Docker, about 4 minutes |
+| `npm run package` | builds the release zip |
 
-Дизайн: [docs/superpowers/specs](docs/superpowers/specs/2026-12-24-learnharness-labs-design.md). Ручная проверка перед выпуском: [docs/manual-test.md](docs/manual-test.md).
+Design: [docs/superpowers/specs](docs/superpowers/specs/2026-12-24-learnharness-labs-design.md) (in Russian). Manual checks before a release: [docs/manual-test.md](docs/manual-test.md) (in Russian).
 
-## Лицензия
+## License
 
-Пока не выбрана.
+Not chosen yet.
