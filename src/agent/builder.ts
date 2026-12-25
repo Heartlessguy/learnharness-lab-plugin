@@ -124,7 +124,7 @@ export function createBuilder(ctx: PluginBackendContext, manager: LabManager, se
         const outcome: Outcome = await builds.get(end.id)?.outcome ?? { error: end.status === "succeeded" ? "interrupted" : end.error.code };
         if ("error" in outcome) return { text: `The lab could not be built: ${outcome.error}. Nothing is running. Tell the learner honestly and continue the lesson without it. lab_build may be repeated for the same plan if the learner wants to.`, data: { error: outcome.error } };
         const { id, title, symptom, goal, connect } = outcome.view;
-        return { text: `The lab is running and broken on purpose. Read the "During a lab" instructions. Give the learner the symptom, the goal and how to connect.\n${JSON.stringify({ labId: id, title, symptom, goal, connect }, null, 2)}`, data: { labId: id } };
+        return { text: `The lab is running and broken on purpose. Read the "During a lab" instructions. If the lesson has reached its node, give the learner the symptom, the goal and how to connect. If not, say only that it is ready.\n${JSON.stringify({ labId: id, title, symptom, goal, connect }, null, 2)}`, data: { labId: id } };
       },
     }),
     async rebuild(labId) {

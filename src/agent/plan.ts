@@ -12,9 +12,9 @@ export const PLAN_TYPE = "lab-plan";
 const PlanSchema = object({
   title: text(120, "Short name of the lab"),
   symptom: text(600, "What the learner will notice, as a user would describe it. Never name or guess the root cause."),
-  teaches: Type.Array(text(200, "Topic"), { minItems: 1, maxItems: 8, description: "What the learner practises" }),
+  teaches: Type.Array(text(200, "Topic"), { minItems: 1, maxItems: 8, description: "General skills the learner practises. The learner reads this before the lab: do not name the metric, setting or mechanism the search could end at." }),
   targetNodeId: text(200, "Node of the learning plan this lab belongs to. It may be a later node than nodeId."),
-  learnerLevel: text(1000, "What the learner already knows and struggles with. The builder uses it to pick the difficulty; the learner can read it."),
+  learnerLevel: text(1000, "What the learner already knows and struggles with. The builder uses it to pick the difficulty. The learner can read it: no hints about the cause."),
   services: Type.Array(object({ name: text(60, "Service"), purpose: text(200, "Why it is needed") }), { minItems: 1, maxItems: 10 }),
   memoryMiB: Type.Integer({ minimum: 64, maximum: 65536, description: "Memory for all services together" }),
   internet: Type.Boolean({ description: "Do running services need the internet? Downloading images and building never counts. Almost always false." }),

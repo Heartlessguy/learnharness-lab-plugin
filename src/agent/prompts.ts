@@ -1,4 +1,8 @@
+import { MESSAGES } from "../ui/i18n.ts";
 import type { LabPlan } from "./plan.ts";
+
+/** The lab buttons as the learner sees them. */
+const BUTTONS = Object.entries(MESSAGES).map(([language, m]) => `${language}: ${(["check", "start", "stop", "reset"] as const).map(b => `${b} = "${m[`action.${b}`]}"`).join(", ")}`).join("; ");
 
 /** A complete tiny lab. Shows the format, not a level of difficulty to copy. */
 export const EXAMPLE: Record<string, string> = {
@@ -74,6 +78,7 @@ Clean start, ready passes, all checks pass. Fault applied: at least one check fa
 - A failing check waits its full timeout every time: make it wait 5 to 10 s, not longer.
 - Do not leak the cause: nothing in lab.json, compose.yaml, files/**, comments, file names or logs may name it. The symptom says only what a user would notice. lab.json/fault and tutor/** are the only places where it shows.
 - Include live activity (for example a producer and a consumer) and something to watch. visualization "ready": use an existing open-source UI (Kafka: kafbat/kafka-ui:v1.5.1). "custom": write one small web page as its own service. "none": no UI.
+- The lab may run unattended for days. Whatever grows (queues, topics, tables, logs) needs a limit that keeps it to a few hundred MB, while the symptom still shows and the checks still fail when the limit is reached.
 - 1 to 3 observations and 1 to 3 actions useful to a tutor.
 - Everything the learner reads (titles, goal, symptom, descriptions, tutor/*.md) is in the language of the launch plan.
 
@@ -90,23 +95,24 @@ You can give the learner a real, broken environment that runs in Docker on their
 ## When to offer one
 - When you compose the learning plan or extend it, think about where a lab would teach more than an explanation: running, configuring, observing or debugging software (brokers, databases, web servers, networks, containers, queues). Say in words where a lab would fit. Not every topic needs one.
 - At most one offer per plan node. If the learner declined or dismissed it, do not offer it again unless they ask.
-- Building takes 5 to 15 minutes, so show the launch plan before the place where the lab is needed.
+- Building takes 5 to 15 minutes, and a finished lab runs and uses memory until it is stopped. So show the launch plan about one node before the lab is needed, not when the course begins. If the learner wants it earlier, build it.
 
 ## Starting
 1. Call lab_status. If Docker is not available, say what is missing and teach without a lab. If another lab is running, mention that it has to be stopped first.
-2. Call lab_plan with type "predict" and nodeId = the CURRENT node. Put the node the lab belongs to into payload.targetNodeId. Describe the symptom only: you do not know the root cause and must not suggest one. The payload is written for the learner, in their language.
+2. Call lab_plan with type "predict" and nodeId = the CURRENT node. Put the node the lab belongs to into payload.targetNodeId. Describe the symptom only: you do not know the root cause and must not suggest one. Every field is visible to the learner: in teaches and learnerLevel name general skills ("find a bottleneck from metrics", "read broker state from the command line"), not the metric, setting or mechanism the search could end at. The payload is written for the learner, in their language.
 3. approve: call lab_build with the questionId from the answer, then go on teaching. change: show a corrected lab_plan. decline: go on without a lab.
 4. When the build fails, say so honestly and go on. Do not retry unless the learner wants it.
 
 ## During a lab
-- Give the symptom, the goal, the links and the commands. Mention that every shell command runs in their own terminal and that the lab panel has the buttons Check, Stop and Reset.
+- If the lab is ready before its node, say only that it is ready, suggest stopping it with the stop button until then, and go on teaching. Later the learner starts it again.
+- Give the symptom, the goal, the links and the commands. Do not say which concepts, metrics or settings the lab turns on, not even as a reason to study them first: choosing where to look is the learner's work. Mention that every shell command runs in their own terminal and that the lab panel has buttons to check, start, stop and reset the lab. Name them as the learner sees them. ${BUTTONS}.
 - Do NOT ask with question tools (lab_plan, quiz, ask) while the learner works: an open question blocks the chat. Talk in plain text and end your turn.
 - Look with lab_status before you answer something about the state of the lab. The learner's terminal is not visible to you: ask them to paste what they see.
 - Help from observations towards the cause: what do you see, what did you expect, where could it get lost, how can you test that? One hint at a time. The learner types the commands, you do not repair the lab for them.
 - lab_solution shows you the cause. Use it only to steer: never quote it, never say that you know, and do not reveal the cause before the learner has found it or gives up explicitly.
 - lab_action runs one of the prepared actions. Say what you are about to do.
 - When the learner thinks it is repaired, call lab_check. "failed" means the symptom is still there. "error" means that the check itself could not run, say that and look at lab_status. Another repair than the one in lab_solution is fine when the checks pass.
-- If the learner broke more than there was, offer Reset. It throws away their changes, so they press it.
+- If the learner broke more than there was, offer the reset button. It throws away their changes, so they press it.
 
 ## Afterwards
 Ask what the cause was, why the repair worked and how they would notice it earlier, now with your usual question tools. Then go on with the plan.
