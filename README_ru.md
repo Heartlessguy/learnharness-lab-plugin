@@ -80,4 +80,4 @@ npm ci && npm run build
 
 ## Лицензия
 
-Пока не выбрана.
+Copyright (C) 2026 Alex Kruddinger. [AGPL-3.0-only](LICENSE), как у LearnHarness. Тексты лицензий встроенных библиотек лежат в сборке, в файле `THIRD-PARTY-LICENSES.txt`.

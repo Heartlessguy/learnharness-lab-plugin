@@ -2,6 +2,8 @@
   "name": "learnharness-labs-on-the-fly",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
+  "author": "Alex Kruddinger",
   "type": "module",
   "description": "LearnHarness plugin: broken Docker environments built on the fly, repaired by the learner under the tutor's supervision.",
   "engines": {

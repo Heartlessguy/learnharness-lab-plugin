@@ -81,4 +81,4 @@ Design: [docs/superpowers/specs](docs/superpowers/specs/2026-12-24-learnharness-
 
 ## License
 
-Not chosen yet.
+Copyright (C) 2026 Alex Kruddinger. [AGPL-3.0-only](LICENSE), the same license as LearnHarness. The build includes the license texts of the bundled libraries in `THIRD-PARTY-LICENSES.txt`.

@@ -11,6 +11,7 @@ const files = walk().map(path => ({ path, data: readFileSync(join(dist, path)) }
 const must = (ok, message) => { if (!ok) throw new Error(message); };
 must(manifest.version === JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version, "manifest.json and package.json have different versions");
 for (const entry of [manifest.main, manifest.backend, manifest.styles]) must(files.some(f => f.path === entry && f.data.length), `${entry} is missing or empty`);
+for (const path of ["LICENSE", "THIRD-PARTY-LICENSES.txt"]) must(files.some(f => f.path === path && f.data.length), `${path} is missing or empty`);
 must(files.every(f => /^[A-Za-z0-9][\w.-]*(\/[A-Za-z0-9][\w.-]*)*$/.test(f.path)), "a file name is not portable");
 must(files.length <= 768 && files.every(f => f.data.length <= 16 * MiB) && files.reduce((n, f) => n + f.data.length, 0) <= 48 * MiB, "too many or too large files");
 must(files.find(f => f.path === "manifest.json").data.length <= 32 * 1024, "manifest.json is larger than 32 KiB");
