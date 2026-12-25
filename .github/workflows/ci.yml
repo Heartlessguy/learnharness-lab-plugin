@@ -1,7 +1,7 @@
 name: CI
+# Only by hand, to save Actions minutes: gh workflow run ci.yml --ref <branch>
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
