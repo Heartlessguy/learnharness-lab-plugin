@@ -1,0 +1,114 @@
+{
+  "formatVersion": 1,
+  "title": "Сообщения не доходят до консюмера",
+  "topic": "Kafka",
+  "goal": "Найти, почему биллинг не получает новые заказы",
+  "symptom": "Продюсер отправляет заказы, но консюмер биллинга перестал их получать. Ошибок в логах нет.",
+  "language": "ru",
+  "requirements": {
+    "memoryMiB": 1472,
+    "internet": false
+  },
+  "ports": [
+    {
+      "name": "ui",
+      "service": "ui",
+      "containerPort": 8080
+    }
+  ],
+  "connect": [
+    {
+      "title": "Kafbat UI",
+      "url": "http://127.0.0.1:{{port.ui}}"
+    },
+    {
+      "title": "Консоль Kafka",
+      "command": "docker compose -p {{project}} exec kafka bash"
+    }
+  ],
+  "ready": [
+    {
+      "id": "broker",
+      "title": "Брокер отвечает",
+      "service": "kafka",
+      "argv": [
+        "/opt/kafka/bin/kafka-topics.sh",
+        "--bootstrap-server",
+        "localhost:9092",
+        "--list"
+      ],
+      "exitCode": 0,
+      "stdoutMatches": "orders",
+      "timeoutSec": 20,
+      "retries": 20
+    }
+  ],
+  "checks": [
+    {
+      "id": "delivery",
+      "title": "Новые заказы доходят до консюмера",
+      "service": "consumer",
+      "argv": [
+        "python",
+        "-c",
+        "import os,sys,time; sys.exit(0 if os.path.exists('/tmp/last') and time.time()-os.path.getmtime('/tmp/last')<4 else 1)"
+      ],
+      "exitCode": 0,
+      "timeoutSec": 10,
+      "retries": 8
+    }
+  ],
+  "observations": [
+    {
+      "id": "lag",
+      "title": "Отставание группы billing",
+      "service": "kafka",
+      "argv": [
+        "/opt/kafka/bin/kafka-consumer-groups.sh",
+        "--bootstrap-server",
+        "localhost:9092",
+        "--describe",
+        "--group",
+        "billing"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "restart-consumer",
+      "title": "Перезапустить консюмер",
+      "description": "Перезапускает только консюмер",
+      "steps": [
+        {
+          "kind": "service",
+          "service": "consumer",
+          "op": "restart"
+        }
+      ]
+    }
+  ],
+  "fault": [
+    {
+      "kind": "file",
+      "from": "tutor/consumer.broken.json",
+      "to": "files/app/consumer.json"
+    },
+    {
+      "kind": "service",
+      "service": "consumer",
+      "op": "restart"
+    }
+  ],
+  "solution": [
+    {
+      "kind": "file",
+      "from": "tutor/consumer.fixed.json",
+      "to": "files/app/consumer.json"
+    },
+    {
+      "kind": "service",
+      "service": "consumer",
+      "op": "restart"
+    }
+  ]
+}

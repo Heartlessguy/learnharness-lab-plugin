@@ -5,3 +5,4 @@ data/
 spike/out/
 .superpowers/
 .DS_Store
+*.zip

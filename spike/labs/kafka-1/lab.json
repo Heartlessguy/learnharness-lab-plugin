@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "title": "Магазин: заказы перестали обрабатываться",
+  "topic": "Kafka: consumer groups, offsets и partitions",
+  "goal": "Сделать так, чтобы processor снова обрабатывал новые заказы из топика orders, а отставание группы orders-processor не росло.",
+  "symptom": "Producer (shop-frontend) продолжает отправлять заказы в топик orders, но consumer (processor) перестал их получать.",
+  "language": "ru",
+  "requirements": { "memoryMiB": 2048, "internet": false },
+  "ports": [{ "name": "ui", "service": "ui", "containerPort": 8080 }],
+  "connect": [
+    { "title": "Kafka UI", "url": "http://127.0.0.1:{{port.ui}}" },
+    { "title": "Shell в контейнере Kafka (утилиты в /opt/kafka/bin)", "command": "docker compose -p {{project}} exec kafka sh" },
+    { "title": "Логи processor", "command": "docker compose -p {{project}} logs -f processor" },
+    { "title": "Логи producer", "command": "docker compose -p {{project}} logs -f producer" }
+  ],
+  "ready": [
+    { "id": "kafka-up", "title": "Kafka отвечает", "service": "kafka", "argv": ["sh", "-c", "KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list"], "exitCode": 0, "timeoutSec": 30, "retries": 40 },
+    { "id": "processor-warm", "title": "Processor получил первые заказы", "service": "processor", "argv": ["python", "/app/fresh.py", "/data/last_received", "10"], "exitCode": 0, "timeoutSec": 10, "retries": 60 }
+  ],
+  "checks": [
+    { "id": "orders-sent", "title": "Producer отправляет заказы", "service": "producer", "argv": ["python", "/app/fresh.py", "/data/last_sent", "8"], "exitCode": 0, "timeoutSec": 10, "retries": 10 },
+    { "id": "orders-processed", "title": "Processor обрабатывает новые заказы", "service": "processor", "argv": ["python", "/app/fresh.py", "/data/last_received", "10"], "exitCode": 0, "timeoutSec": 10, "retries": 30 }
+  ],
+  "observations": [
+    { "id": "group-lag", "title": "Состояние группы orders-processor (offsets, lag)", "service": "kafka", "argv": ["sh", "-c", "KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group orders-processor"], "timeoutSec": 60 },
+    { "id": "topic-offsets", "title": "Последние offsets в топике orders", "service": "kafka", "argv": ["sh", "-c", "KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic orders"], "timeoutSec": 60 }
+  ],
+  "actions": [
+    { "id": "restart-processor", "title": "Перезапустить processor", "description": "Останавливает и снова запускает consumer. Полезно, чтобы показать, что перезапуск сам по себе не помогает.", "steps": [ { "kind": "service", "service": "processor", "op": "restart" } ] },
+    { "id": "send-test-order", "title": "Отправить тестовый заказ", "description": "Отправляет в orders один корректный заказ через kafka-console-producer.", "steps": [ { "kind": "exec", "service": "kafka", "timeoutSec": 60, "argv": ["sh", "-c", "echo '{\"id\": -1, \"item\": \"mug\", \"qty\": 1, \"ts\": 0}' | KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic orders"] } ] }
+  ],
+  "fault": [
+    { "kind": "exec", "service": "kafka", "timeoutSec": 60, "argv": ["sh", "-c", "echo '{\"id\": 100000, \"item\": \"gift-card\", \"qty\": 1, \"ts\": 0}' | KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic orders"] }
+  ],
+  "solution": [
+    { "kind": "service", "service": "processor", "op": "stop" },
+    { "kind": "exec", "service": "kafka", "timeoutSec": 90, "argv": ["sh", "-c", "for i in 1 2 3 4 5 6 7 8 9 10; do KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --group orders-processor --topic orders --reset-offsets --shift-by 1 --execute && exit 0; sleep 3; done; exit 1"] },
+    { "kind": "service", "service": "processor", "op": "start" }
+  ]
+}

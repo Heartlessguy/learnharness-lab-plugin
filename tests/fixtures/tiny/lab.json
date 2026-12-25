@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "title": "Страница показывает не то",
+  "topic": "Статический сайт",
+  "goal": "Вернуть на страницу слово ok",
+  "symptom": "Страница открывается, но слова ok на ней нет.",
+  "language": "ru",
+  "requirements": { "memoryMiB": 64, "internet": false },
+  "ports": [{ "name": "web", "service": "web", "containerPort": 8080 }],
+  "connect": [
+    { "title": "Страница", "url": "http://127.0.0.1:{{port.web}}/" },
+    { "title": "Консоль сервиса", "command": "docker compose -p {{project}} exec web sh" }
+  ],
+  "ready": [{ "id": "up", "title": "Сервис отвечает", "service": "web", "argv": ["wget", "-qO-", "http://127.0.0.1:8080/"], "exitCode": 0, "timeoutSec": 5, "retries": 20 }],
+  "checks": [{ "id": "page", "title": "На странице есть ok", "service": "web", "argv": ["wget", "-qO-", "http://127.0.0.1:8080/"], "exitCode": 0, "stdoutMatches": "^ok", "timeoutSec": 5, "retries": 3 }],
+  "observations": [{ "id": "page", "title": "Что отдаёт страница", "service": "web", "argv": ["wget", "-qO-", "http://127.0.0.1:8080/"] }],
+  "actions": [{ "id": "restart-web", "title": "Перезапустить web", "description": "Перезапускает сервис web", "steps": [{ "kind": "service", "service": "web", "op": "restart" }] }],
+  "fault": [{ "kind": "file", "from": "tutor/index.broken.html", "to": "files/index.html" }],
+  "solution": [{ "kind": "file", "from": "tutor/index.fixed.html", "to": "files/index.html" }]
+}

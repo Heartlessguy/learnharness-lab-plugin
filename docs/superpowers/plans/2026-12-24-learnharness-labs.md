@@ -159,7 +159,7 @@ test("hash follows content", async () => { const a = await hashBundle(b); assert
 - Produces: `validateSource(composeYaml: string, lab: Lab): string[]` – до вызова Docker; `validateResolved(config: unknown, lab: Lab, workspaceDir: string): string[]` – по выводу `docker compose config --format json`.
 
 - [ ] **Step 1:** Падающие тесты. Верные `tiny` и `kafka` дают `[]`. Каждая строка ниже – отдельный тест, ожидающий нарушение с именем сервиса и поля:
-  - `validateSource`: верхний уровень кроме `services`, `networks`, `volumes`; `include`, `extends`, `env_file`, `ports`, `container_name`, `labels`, неэкранированный `$`; файл `.env` в лабе.
+  - `validateSource`: верхний уровень кроме `services`, `volumes`; `include`, `extends`, `env_file`, `ports`, `container_name`, `labels`, неэкранированный `$`; файл `.env` в лабе.
   - `validateResolved`, сервис: `privileged`, `cap_add` кроме `NET_ADMIN`, `devices`, `security_opt`, `network_mode`, `pid`, `ipc`, `userns_mode`, `volumes_from`, `restart` не `no`, любое неизвестное поле, `image` без тега или с `latest`, нет лимита памяти, сумма памяти больше `requirements.memoryMiB`.
   - Монтирование: `/var/run/docker.sock`, `/`, домашняя папка, ссылка наружу; том с `driver_opts` или `external`; внешняя сеть.
   - `build`: `context` вне лабы, ключи кроме `context`, `dockerfile`, `args`, `target`.
@@ -218,7 +218,7 @@ function freePorts(names: string[]): Promise<Record<string, number>>;
 class LabInvalidError extends Error { violations: string[] }
 ```
 
-- [ ] **Step 1:** Падающие тесты `renderOverride`: имя проекта `lhlab-<id>`, порт вида `127.0.0.1:<host>:<container>`, обе метки у каждого сервиса, тома и сети, при `internet: false` – сеть выбранным в Task 1 способом.
+- [ ] **Step 1:** Падающие тесты `renderOverride`: имя проекта `lhlab-<id>`, порт вида `127.0.0.1:<host>:<container>`, обе метки у каждого сервиса, тома и сети, сеть `default`, при `internet: false` – с `internal: true`; каждый порт открывает сервис-посредник `lhlab-gw-<имя>` (`busybox:1.37`, `nc -lk -p P -e nc SERVICE P`, 16 МиБ) в сетях `default` и `edge`, сами сервисы лабы портов не публикуют.
 - [ ] **Step 2:** Падающие Docker-тесты на `tiny` в папке `lh тест dir`:
 
 ```ts
@@ -241,11 +241,11 @@ await runner.runSteps(ref, lab.solution); // → "passed"
 
 **Interfaces:**
 - Consumes: `Runner`, `LabRef`, `hashBundle`, `resetWorkspace`.
-- Produces: `prove(runner: Runner, ref: LabRef, o: { signal?: AbortSignal; onStage?(s: ProofStage): void }): Promise<{ ok: true; hash: string } | { ok: false; stage: ProofStage; report: string }>`; `type ProofStage = "validate" | "healthy" | "fault" | "solution" | "actions" | "handoff"`.
+- Produces: `prove(runner: Runner, ref: LabRef, o: { signal?: AbortSignal; onStage?(s: ProofStage): void }): Promise<{ ok: true; hash: string } | { ok: false; stage: ProofStage; report: string }>`; `type ProofStage = "validate" | "healthy" | "fault" | "solution" | "solution-restart" | "actions" | "handoff" | "fault-restart"`.
 
-- [ ] **Step 1:** Падающие тесты с поддельным исполнителем, каждый проверяет `stage` отказа: проверка падает на исправной лабе → `healthy`; поломка ничего не ломает → `fault`; проверка падает в 2 из 3 прогонов → `fault`; решение не чинит → `solution`; действие завершилось ошибкой → `actions`; после сброса поломка не воспроизвелась → `handoff`; статус `error` нигде не считается падением проверки. Успех: порядок стадий как в разделе 7 дизайна, хеш равен `hashBundle`, сброс после каждого действия.
+- [ ] **Step 1:** Падающие тесты с поддельным исполнителем, каждый проверяет `stage` отказа: проверка падает на исправной лабе → `healthy`; поломка ничего не ломает → `fault`; проверка ещё проходит сразу после поломки, а через 10 секунд падает и больше не проходит → успех (время в тесте подменяется); проверка падает 10 секунд после перезапуска сервиса, а потом проходит → `fault`; падения с перерывами → `fault`; решение не чинит → `solution`; после решения и остановки с запуском проверка падает → `solution-restart`; поломка исчезла после остановки с запуском → `fault-restart`; действие завершилось ошибкой → `actions`; после сброса поломка не воспроизвелась → `handoff`; статус `error` нигде не считается падением проверки. Успех: порядок стадий как в разделе 7 дизайна, хеш равен `hashBundle`, сброс после каждого действия.
 - [ ] **Step 2:** Реализовать. `report` содержит результаты проверок и последние 50 строк логов упавших сервисов.
-- [ ] **Step 3:** Docker-тесты: `tiny` и `kafka` дают `ok: true` и остаются в состоянии поломки. `npm test && npm run test:docker` – PASS. Коммит `feat: lab proof`.
+- [ ] **Step 3:** Docker-тесты: `tiny` и `kafka` дают `ok: true` и остаются в состоянии поломки; `kafka` с поломкой, которая лишь перезапускает консюмер, отклоняется на `fault`. `npm test && npm run test:docker` – PASS. Коммит `feat: lab proof`.
 
 ### Task 8: Хранилище и менеджер
 
@@ -282,7 +282,7 @@ interface LabInspection { view: LabView; services: { name: string; state: string
 ```
 
 - [ ] **Step 1:** Падающие тесты с поддельным исполнителем: `beginBuild` отказывает, если есть работающая или собирающаяся лаба; `start` второй лабы отказывает и называет первую; `finishBuild` после изменения файла в `bundle/` бросает; `failBuild` вызывает `down`; `reconcile` переводит `building` в `error` с причиной `interrupted` и вызывает `down`, а `running` без живых контейнеров – в `stopped`; `state.json` пишется атомарно, версию новее 1 плагин не перезаписывает.
-- [ ] **Step 2:** Тесты из Review Focus: движок `not-running` → `docker-unavailable`, файл состояния прежний; `remove` во время `check` ждёт его конца, следующий `check` отказывает «лаба удалена»; испорченный `workspace/compose.yaml` → действие с `recreate` бросает `LabInvalidError`, `reset` успешен; занятый порт при `start` → ошибка с его номером, контейнеры целы.
+- [ ] **Step 2:** Тесты из Review Focus: движок `not-running` → `docker-unavailable`, файл состояния прежний; `remove` во время `check` ждёт его конца, следующий `check` отказывает «лаба удалена»; испорченный `workspace/compose.yaml` → действие с `recreate` бросает `LabInvalidError`, `reset` успешен; занятый порт при `start` → ошибка с его номером, контейнеры целы; `start` лабы, у которой `ready` не выполняется из-за поломки, успешен.
 - [ ] **Step 3:** Реализовать; операции одной лабы – через очередь промисов по `id`. Команды и ссылки в `connect` подставляют `{{project}}`, `{{workspace}}`, `{{port.<name>}}`.
 - [ ] **Step 4:** Docker-тест: собрать `tiny` → записать файл в контейнере → `stop` → новый менеджер → `reconcile` → `start` → файл на месте → `remove` → по метке пусто, папки нет. `npm test && npm run test:docker` – PASS. Коммит `feat: lab manager`.
 
@@ -323,9 +323,9 @@ interface Settings { memoryLimitMiB: number; builderModel?: { provider: string; 
 - Consumes: `findApprovedPlan`, `LabManager`, `validateSource`, `ctx.workers`, `ctx.createBackgroundTool`.
 - Produces: `registerBuilder(ctx, manager, settings): void`; `labBuildTool(ctx, context, manager, settings): AgentTool`; `rebuild(ctx, manager, settings, labId): Promise<void>` – повтор прерванной или неудачной сборки кнопкой: тот же согласованный план, запуск через `ctx.workers.start` с `purpose: "user"`; учитель узнаёт итог через `lab_status`. Результат: `{ labId: string; symptom: string; connect: Lab["connect"] }`, других полей схема не допускает.
 
-- [ ] **Step 1:** Падающие тесты с поддельным `ctx`: `lab_build` без согласия отказывает и сборщик не стартует; второй вызов по уже собранному плану отказывает, после неудачи разрешён; `rebuild` работает только для статуса `error` и убирает прежнюю неудачную лабу; `write_file` вне `bundle/` и больше 256 КиБ отказывает; `validateResult` до успешного доказательства и после правки файла бросает с понятным текстом; при исходах `failed`, `cancelled`, `interrupted` вызывается `failBuild`; текст `format` не содержит содержимого `tutor/`; модель: настройка → `session.settings.model` → `catalog.slots.strong.model` → понятная ошибка.
-- [ ] **Step 2:** Реализовать. Инструменты: `write_file`, `read_file`, `list_files`, `validate_lab`, `run_proof`, `service_logs`. `timeoutMs: 1_800_000`, `maxTurns: 60`. `prepare` не имеет побочных эффектов, поэтому `beginBuild` вызывается один раз на `taskId` при первом обращении к любому инструменту сборщика, а исход отслеживается через `ctx.workers.subscribe`.
-- [ ] **Step 3:** Инструкция сборщика на основе черновика из Task 2. Обязательные пункты: формат лабы и пример `tiny`; причина – одна, реалистичная и не названная в симптоме; имена файлов и комментарии в `workspace/` не выдают причину; проверки смотрят на результат; закреплённые теги с поддержкой amd64 и arm64; сначала готовая визуализация, своя страница – только при `kind: "custom"`.
+- [ ] **Step 1:** Падающие тесты с поддельным `ctx`: `lab_build` без согласия отказывает и сборщик не стартует; второй вызов по уже собранному плану отказывает, после неудачи разрешён; `rebuild` работает только для статуса `error` и убирает прежнюю неудачную лабу; `write_files` с одним недопустимым путём (вне `bundle/`, больше 256 КиБ) отказывает и не пишет ни одного файла; `validateResult` до успешного доказательства и после правки файла бросает с понятным текстом; при исходах `failed`, `cancelled`, `interrupted` вызывается `failBuild`; текст `format` не содержит содержимого `tutor/`; модель: настройка → `session.settings.model` → `catalog.slots.strong.model` → понятная ошибка.
+- [ ] **Step 2:** Реализовать. Инструменты: `write_files` (все файлы одним вызовом), `read_file`, `list_files`, `validate_lab`, `run_proof`, `service_logs`. `timeoutMs: 1_800_000`, `maxTurns: 60`. `prepare` не имеет побочных эффектов, поэтому `beginBuild` вызывается один раз на `taskId` при первом обращении к любому инструменту сборщика, а исход отслеживается через `ctx.workers.subscribe`.
+- [ ] **Step 3:** Инструкция сборщика на основе черновика из Task 2. Обязательные пункты: формат лабы и пример `tiny`; причина – одна, реалистичная и не названная в симптоме; имена файлов и комментарии в `workspace/` не выдают причину; проверки смотрят на результат и не сравнивают время с фиксированным порогом; поломка и починка переживают остановку лабы; все файлы пишутся одним вызовом; закреплённые теги с поддержкой amd64 и arm64; сначала готовая визуализация, своя страница – только при `kind: "custom"`.
 - [ ] **Step 4:** `npm test` – PASS. Коммит `feat: background lab builder`.
 
 ### Task 11: Инструменты и инструкции учителя

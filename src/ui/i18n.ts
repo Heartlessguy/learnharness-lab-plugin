@@ -1,0 +1,73 @@
+const en = {
+  "plugin.labs": "Labs", "plugin.lab": "Lab",
+  "status.building": "being built", "status.running": "running", "status.stopped": "stopped", "status.error": "failed", "status.docker-unavailable": "Docker does not answer",
+  "indicator": "Lab: {status}",
+  "plan.teaches": "Teaches", "plan.symptom": "Symptom", "plan.services": "Services", "plan.watch": "Watch", "plan.memory": "Memory", "plan.download": "Download", "plan.internet": "Internet",
+  "plan.memoryValue": "up to {needed} MiB (limit: {limit} MiB)", "plan.memoryUnknown": "up to {needed} MiB", "plan.downloadValue": "Docker images; the size is not known before the download", "plan.internetNo": "not needed after the download",
+  "plan.internetYes": "running services can reach it: {reason}", "plan.custom": "{description} (no ready tool exists, the agent will write a small page)", "plan.none": "in the terminal only",
+  "plan.approve": "Launch", "plan.change": "Change…", "plan.decline": "Not needed", "plan.group": "Launch the lab?", "plan.changeHint": "What should be different?",
+  "plan.note": "An agent will build the lab in the background. It usually takes 5 to 15 minutes and uses your model quota. The lesson goes on meanwhile.",
+  "plan.approved": "Launch approved", "plan.declined": "Not needed", "plan.changed": "Changes requested",
+  "plan.checking": "Checking Docker…", "plan.retry": "Check again", "plan.stopOther": "Stop it", "plan.memoryShort": "The lab needs {needed} MiB, the limit is {limit} MiB. Raise the limit in the plugin settings or in Docker, or ask for a smaller lab.",
+  "plan.otherLab": "Another lab is running or being built: {title}. Only one can be active.",
+  "docker.not-installed": "Docker is not installed. Install Docker Desktop or Docker Engine with Compose.", "docker.not-running": "Docker does not answer. Start Docker and check again.",
+  "docker.remote": "Docker is connected to another computer. Labs run only with Docker on this one.", "docker.no-compose": "Docker Compose version 2 is missing.",
+  "card.building": "The lab is being built in the background.", "card.ready": "The lab is ready.", "card.openPanel": "Open the panel", "card.failed": "The lab could not be built: {reason}.",
+  "card.looked": "The tutor looked at the lab", "card.checked": "The tutor ran the checks", "card.checking": "Checks are running…", "card.acted": "The tutor ran an action: {action}", "card.acting": "The tutor is running an action…",
+  "card.solution": "The tutor read the solution", "card.show": "Show", "card.hide": "Hide", "card.spoiler": "The solution will take away the most interesting part of the lab. Show it anyway?", "card.cause": "Cause", "card.repair": "Repair", "card.toolError": "Did not work: {message}",
+  "check.passed": "passed", "check.failed": "not passed", "check.error": "could not be checked",
+  "reason.timeout": "it was not finished in the allotted time", "reason.max_turns": "the agent needed too many attempts", "reason.cancelled": "the build was stopped", "reason.interrupted": "the app was closed during the build",
+  "reason.no_result": "the agent gave up", "reason.run_error": "the model or the plugin reported an error", "reason.storage_error": "the result could not be saved", "reason.other": "{message}",
+  "action.check": "Check", "action.start": "Start", "action.stop": "Stop", "action.reset": "Reset", "action.remove": "Delete", "action.rebuild": "Build again", "action.cancelBuild": "Stop the build", "action.cancel": "Cancel", "action.copy": "Copy", "action.copied": "Copied", "action.open": "Open the lesson", "action.refresh": "Refresh",
+  "busy.check": "Checking…", "busy.start": "Starting…", "busy.stop": "Stopping…", "busy.reset": "Resetting, this can take a few minutes…", "busy.remove": "Deleting…", "busy.rebuild": "Launching the build…", "busy.cancelBuild": "Stopping the build…",
+  "confirm.reset": "Return the lab to its original broken state? All your changes in files and containers will be lost.", "confirm.remove": "Delete the lab “{title}” with its containers, data and files? This cannot be undone.", "confirm.orphan": "Delete the containers and data of the lost lab {id}? This cannot be undone.",
+  "panel.none": "There is no lab in this lesson yet. The tutor will offer one where practice is useful, or ask for it in the chat.", "panel.goal": "Goal", "panel.symptom": "What is wrong", "panel.connect": "Connect", "panel.terminalHint": "Run the commands in your own terminal.", "panel.files": "Lab files you can edit", "panel.checks": "Last check", "panel.building": "The agent is building the lab and proving that it breaks and can be repaired. You can go on with the lesson.",
+  "panel.allPassed": "Everything works. Tell the tutor what the cause was.", "panel.notYet": "The symptom is still there.", "panel.checkError": "Some checks could not run. This says nothing about your repair.",
+  "list.empty": "No labs yet. The tutor offers one during a lesson on an IT topic.", "list.memory": "{memory} MiB of memory", "list.disk": "images: up to {disk} MiB", "list.orphans": "Lost labs", "list.orphansHint": "Containers of this plugin without a matching lab in its data.", "list.orphan": "{id}: containers {count}", "list.docker": "Docker does not answer, so the state of the labs is not known.",
+  "settings.memory": "Memory limit of a lab, MiB", "settings.memoryHint": "A lab that needs more cannot be launched. Docker's own limit applies too.", "settings.language": "Language of the plugin", "settings.languageHint": "Names in the menu change after the app is restarted.", "settings.auto": "As in the system",
+  "settings.model": "Model that builds labs", "settings.modelHint": "By default the model of the lesson.", "settings.modelDefault": "Use the model of the lesson", "settings.modelCurrent": "Now: the model of the lesson",
+  "error.gone": "This lab has already been deleted.", "error.active": "Another lab is already running or being built: {title}. Stop it first.", "error.memory": "The lab needs {needed} MiB, the limit is {limit} MiB.", "error.unproven": "The lab has not been proven.",
+  "error.not-running": "The lab is not running. Start it first.", "error.not-usable": "This does not work in the current state of the lab.", "error.unknown-action": "There is no such action. Available: {available}", "error.unknown-service": "There is no such service. Available: {available}",
+  "error.invalid": "The changed compose.yaml cannot be launched: {violations}. Correct it or reset the lab.", "error.port": "Port {port} is taken by another program. Free it, or reset the lab: it will get another port.", "error.reset": "The lab could not be reset. Try again or delete it.", "error.used": "This plan already gave a lab. Ask the tutor for a new plan.", "error.action": "The action did not succeed. Look at the state of the lab or reset it.", "error.containers-gone": "The containers of this lab were deleted. Reset it to create them again.",
+};
+export type MessageKey = keyof typeof en;
+const ru: Record<MessageKey, string> = {
+  "plugin.labs": "Лабы", "plugin.lab": "Лаба",
+  "status.building": "собирается", "status.running": "работает", "status.stopped": "остановлена", "status.error": "ошибка", "status.docker-unavailable": "Docker не отвечает",
+  "indicator": "Лаба: {status}",
+  "plan.teaches": "Чему учит", "plan.symptom": "Симптом", "plan.services": "Сервисы", "plan.watch": "Наблюдение", "plan.memory": "Память", "plan.download": "Скачать", "plan.internet": "Интернет",
+  "plan.memoryValue": "до {needed} МиБ (лимит: {limit} МиБ)", "plan.memoryUnknown": "до {needed} МиБ", "plan.downloadValue": "образы Docker; размер неизвестен до загрузки", "plan.internetNo": "не нужен после загрузки",
+  "plan.internetYes": "доступен работающим сервисам: {reason}", "plan.custom": "{description} (готового инструмента нет, агент напишет небольшую страницу)", "plan.none": "только в терминале",
+  "plan.approve": "Запустить", "plan.change": "Изменить…", "plan.decline": "Не нужно", "plan.group": "Запустить лабу?", "plan.changeHint": "Что сделать иначе?",
+  "plan.note": "Лабу соберёт агент в фоне. Обычно это 5–15 минут и расход лимита вашей модели. Урок в это время продолжается.",
+  "plan.approved": "Запуск согласован", "plan.declined": "Не нужно", "plan.changed": "Нужны изменения",
+  "plan.checking": "Проверяем Docker…", "plan.retry": "Проверить снова", "plan.stopOther": "Остановить её", "plan.memoryShort": "Лабе нужно {needed} МиБ, лимит – {limit} МиБ. Поднимите лимит в настройках плагина или Docker либо попросите лабу поменьше.",
+  "plan.otherLab": "Уже работает или собирается другая лаба: {title}. Одновременно может быть только одна.",
+  "docker.not-installed": "Docker не установлен. Поставьте Docker Desktop или Docker Engine с Compose.", "docker.not-running": "Docker не отвечает. Запустите его и проверьте снова.",
+  "docker.remote": "Docker подключён к другому компьютеру. Лабы работают только с Docker на этом.", "docker.no-compose": "Не хватает Docker Compose версии 2.",
+  "card.building": "Лаба собирается в фоне.", "card.ready": "Лаба готова.", "card.openPanel": "Открыть панель", "card.failed": "Лабу собрать не удалось: {reason}.",
+  "card.looked": "Учитель посмотрел на лабу", "card.checked": "Учитель запустил проверки", "card.checking": "Проверки идут…", "card.acted": "Учитель выполнил действие: {action}", "card.acting": "Учитель выполняет действие…",
+  "card.solution": "Учитель посмотрел решение", "card.show": "Показать", "card.hide": "Скрыть", "card.spoiler": "Решение отнимет самое интересное в лабе. Всё равно показать?", "card.cause": "Причина", "card.repair": "Починка", "card.toolError": "Не получилось: {message}",
+  "check.passed": "прошла", "check.failed": "не прошла", "check.error": "не удалось проверить",
+  "reason.timeout": "не вышло за отведённое время", "reason.max_turns": "агенту понадобилось слишком много попыток", "reason.cancelled": "сборку остановили", "reason.interrupted": "приложение закрыли во время сборки",
+  "reason.no_result": "агент не справился", "reason.run_error": "модель или плагин сообщили об ошибке", "reason.storage_error": "не удалось сохранить результат", "reason.other": "{message}",
+  "action.check": "Проверить", "action.start": "Запустить", "action.stop": "Остановить", "action.reset": "Сбросить", "action.remove": "Удалить", "action.rebuild": "Собрать заново", "action.cancelBuild": "Остановить сборку", "action.cancel": "Отмена", "action.copy": "Копировать", "action.copied": "Скопировано", "action.open": "Открыть урок", "action.refresh": "Обновить",
+  "busy.check": "Проверяем…", "busy.start": "Запускаем…", "busy.stop": "Останавливаем…", "busy.reset": "Сбрасываем, это может занять несколько минут…", "busy.remove": "Удаляем…", "busy.rebuild": "Запускаем сборку…", "busy.cancelBuild": "Останавливаем сборку…",
+  "confirm.reset": "Вернуть лабу к исходной поломке? Все ваши изменения в файлах и контейнерах пропадут.", "confirm.remove": "Удалить лабу «{title}» вместе с контейнерами, данными и файлами? Отменить это нельзя.", "confirm.orphan": "Удалить контейнеры и данные потерянной лабы {id}? Отменить это нельзя.",
+  "panel.none": "В этом уроке лабы пока нет. Учитель предложит её там, где полезна практика. Можно попросить и самому.", "panel.goal": "Цель", "panel.symptom": "Что не так", "panel.connect": "Подключение", "panel.terminalHint": "Команды запускайте в своём терминале.", "panel.files": "Файлы лабы, которые можно править", "panel.checks": "Последняя проверка", "panel.building": "Агент собирает лабу и доказывает, что она ломается и чинится. Урок можно продолжать.",
+  "panel.allPassed": "Всё работает. Расскажите учителю, в чём была причина.", "panel.notYet": "Симптом остался.", "panel.checkError": "Часть проверок не запустилась. О вашей починке это ничего не говорит.",
+  "list.empty": "Лаб пока нет. Учитель предложит лабу на уроке по IT-теме.", "list.memory": "память: {memory} МиБ", "list.disk": "образы: до {disk} МиБ", "list.orphans": "Потерянные лабы", "list.orphansHint": "Контейнеры этого плагина, для которых нет лабы в его данных.", "list.orphan": "{id}: контейнеров {count}", "list.docker": "Docker не отвечает, поэтому состояние лаб неизвестно.",
+  "settings.memory": "Лимит памяти лабы, МиБ", "settings.memoryHint": "Лабу, которой нужно больше, запустить нельзя. Действует и собственный лимит Docker.", "settings.language": "Язык плагина", "settings.languageHint": "Названия в меню сменятся после перезапуска приложения.", "settings.auto": "Как в системе",
+  "settings.model": "Модель, которая собирает лабы", "settings.modelHint": "По умолчанию – модель урока.", "settings.modelDefault": "Брать модель урока", "settings.modelCurrent": "Сейчас: модель урока",
+  "error.gone": "Эта лаба уже удалена.", "error.active": "Уже работает или собирается другая лаба: {title}. Сначала остановите её.", "error.memory": "Лабе нужно {needed} МиБ, лимит – {limit} МиБ.", "error.unproven": "Лаба не прошла доказательство.",
+  "error.not-running": "Лаба не работает. Сначала запустите её.", "error.not-usable": "В нынешнем состоянии лабы это не работает.", "error.unknown-action": "Такого действия нет. Доступны: {available}", "error.unknown-service": "Такого сервиса нет. Доступны: {available}",
+  "error.invalid": "Изменённый compose.yaml запускать нельзя: {violations}. Исправьте его или сбросьте лабу.", "error.port": "Порт {port} занят другой программой. Освободите его или сбросьте лабу: она получит другой порт.", "error.reset": "Лабу не удалось сбросить. Попробуйте ещё раз или удалите её.", "error.used": "По этому плану лаба уже была. Попросите у учителя новый план.", "error.action": "Действие не удалось. Посмотрите на состояние лабы или сбросьте её.", "error.containers-gone": "Контейнеры этой лабы удалены. Сбросьте лабу, чтобы создать их заново.",
+};
+export const MESSAGES: { en: Record<MessageKey, string>; ru: Record<MessageKey, string> } = { en, ru };
+
+let current: "ru" | "en" = "en";
+export function setLanguage(language: "auto" | "ru" | "en", system: string): void { current = language === "auto" ? /^ru\b/i.test(system) ? "ru" : "en" : language; }
+export const isMessage = (key: string): key is MessageKey => Object.hasOwn(en, key);
+export const t = (key: MessageKey, params: Record<string, string | number> = {}): string => MESSAGES[current][key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ""));
+/** Why a build failed, from the code in state.json or in the result of the task. */
+export const reason = (code: string | undefined): string => code && isMessage(`reason.${code}`) ? t(`reason.${code}` as MessageKey) : t("reason.other", { message: code ?? "?" });

@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "title": "Заказы перестали обрабатываться",
+  "topic": "Kafka: consumer groups, offsets и партиции",
+  "goal": "Добейтесь, чтобы новые заказы из топика orders снова попадали к обработчику (processor) и записывались в /data/processed.log, а аудит продолжал получать все заказы.",
+  "symptom": "Продюсер продолжает отправлять заказы в топик orders, но обработчик (processor) перестал их получать.",
+  "language": "ru",
+  "requirements": { "memoryMiB": 2200, "internet": false },
+  "ports": [{ "name": "ui", "service": "ui", "containerPort": 8080 }],
+  "connect": [
+    { "title": "Kafka UI", "url": "http://127.0.0.1:{{port.ui}}" },
+    { "title": "Терминал брокера Kafka", "command": "docker compose -p {{project}} exec kafka sh" },
+    { "title": "Терминал обработчика", "command": "docker compose -p {{project}} exec processor sh" }
+  ],
+  "ready": [
+    { "id": "pipeline-ready", "title": "Конвейер заказов запущен", "service": "processor", "argv": ["python", "/app/check.py"], "exitCode": 0, "timeoutSec": 30, "retries": 40 }
+  ],
+  "checks": [
+    { "id": "order-processed", "title": "Новый заказ доходит до обработчика", "service": "processor", "argv": ["python", "/app/check.py"], "exitCode": 0, "stdoutMatches": "processed test-", "timeoutSec": 30, "retries": 10 }
+  ],
+  "observations": [
+    { "id": "groups", "title": "Группы потребителей и их участники", "service": "kafka", "argv": ["sh", "-c", "export KAFKA_HEAP_OPTS=-Xmx128m; /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --all-groups --members; /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --all-groups"], "timeoutSec": 60 },
+    { "id": "processed-tail", "title": "Последние обработанные заказы", "service": "processor", "argv": ["sh", "-c", "tail -n 5 /data/processed.log 2>/dev/null; echo ---; tail -n 5 /data/audit.log 2>/dev/null; true"], "timeoutSec": 10 }
+  ],
+  "actions": [
+    { "id": "send-test", "title": "Отправить тестовый заказ", "description": "Отправляет один тестовый заказ в топик orders.", "steps": [ { "kind": "exec", "service": "processor", "argv": ["python", "/app/check.py", "send"], "timeoutSec": 30 } ] },
+    { "id": "restart-processor", "title": "Перезапустить обработчик", "description": "Перезапускает сервис processor.", "steps": [ { "kind": "service", "service": "processor", "op": "restart" } ] }
+  ],
+  "fault": [
+    { "kind": "file", "from": "tutor/audit-fault.ini", "to": "files/config/audit.ini" },
+    { "kind": "service", "service": "audit", "op": "restart" }
+  ],
+  "solution": [
+    { "kind": "file", "from": "tutor/audit-ok.ini", "to": "files/config/audit.ini" },
+    { "kind": "service", "service": "audit", "op": "restart" }
+  ]
+}

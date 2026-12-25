@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:16.4
+    mem_limit: 768m
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: shop
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    volumes:
+      - ./files/db/init:/docker-entrypoint-initdb.d:ro
+  app:
+    build:
+      context: ./files/app
+    mem_limit: 256m
+    environment:
+      DATABASE_URL: postgresql://app:app@db:5432/shop
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      - db
+  loadgen:
+    build:
+      context: ./files/app
+    command: ["python", "loadgen.py"]
+    mem_limit: 128m
+    environment:
+      APP_URL: http://app:8080
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      - app
